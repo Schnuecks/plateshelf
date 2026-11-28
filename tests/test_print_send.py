@@ -248,3 +248,14 @@ def test_send_handles_ftp_connect_error_and_concurrent_start(plate, printer, mon
     finally:
         release.set()
         t.join(5)
+
+
+def test_print_form_ignores_error_query_and_bad_slot_values(plate, printer, monkeypatch):
+    from app import main
+    monkeypatch.setenv("SCAN_INTERVAL", "3600")
+    with TestClient(main.app) as client:
+        page = client.get(f"/print/{plate['id']}/1?error=Gefälschte+Meldung").text
+        assert "Gefälschte Meldung" not in page
+        r = client.post(f"/print/{plate['id']}/1",
+                        data={"printer": P2S["id"], "slot_1": "--1", "slot_2": "abc", "bed_clear": "1"})
+        assert r.status_code == 200 and "Fach" in r.text

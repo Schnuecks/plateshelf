@@ -26,16 +26,25 @@ FULL_LOG_LINES = 500  # for the download: also info messages
 _log: collections.deque = collections.deque(maxlen=LOG_LINES)
 _full_log: collections.deque = collections.deque(maxlen=FULL_LOG_LINES)
 _IPV4 = re.compile(r"\b\d{1,3}(?:\.\d{1,3}){3}\b")
-_URL = re.compile(r"\b(https?://)[^\s/:]+")
-ENV_NAMES = ("TZ", "LOG_LEVEL", "SCAN_INTERVAL", "MAX_UPLOAD_MB", "PREVIEW_PREBUILD", "TRASH_DAYS",
-             "PRINTER_SYNC_INTERVAL", "PRINTER_IMPORT_DIR", "PRINT_HISTORY", "PRINT_HISTORY_INTERVAL",
-             "DEFAULT_LANGUAGE", "DEFAULT_THEME", "TRUSTED_ORIGINS", "AUTH_USER", "AUTH_PASSWORD",
-             "AUTH_PASSWORD_HASH", "SESSION_DAYS", "SECRET_KEY", "AUTH_PORTAL_URL", "FORWARDED_ALLOW_IPS")
+_IPV6 = re.compile(
+    r"(?<![0-9a-fA-F:])(?:"
+    r"(?:[0-9a-fA-F]{1,4}:){7}[0-9a-fA-F]{1,4}|"
+    r"(?:[0-9a-fA-F]{1,4}:){1,7}:(?:[0-9a-fA-F]{1,4}(?::[0-9a-fA-F]{1,4})*)?|"
+    r"::(?:[0-9a-fA-F]{1,4}(?::[0-9a-fA-F]{1,4})*)?"
+    r")(?![0-9a-fA-F:])"
+)
+_URL = re.compile(r"\b(https?://)(?:\[[^\]]+\]|[^\s/:]+)")
+ENV_NAMES = ("TZ", "LOG_LEVEL", "SCAN_INTERVAL", "MAX_UPLOAD_MB", "PREVIEW_PREBUILD", "WATCH_LIBRARY",
+             "TRASH_DAYS", "BACKUP_KEEP", "PRINTER_SYNC_INTERVAL", "PRINTER_IMPORT_DIR", "PRINT_HISTORY",
+             "PRINT_HISTORY_INTERVAL", "PRINT_SEND", "DEFAULT_LANGUAGE", "DEFAULT_THEME", "TRUSTED_ORIGINS",
+             "AUTH", "PASSWORD_LOGIN", "AUTH_USER", "AUTH_PASSWORD", "AUTH_PASSWORD_HASH", "SESSION_DAYS",
+             "SECRET_KEY", "AUTH_PORTAL_URL", "FORWARDED_ALLOW_IPS", "OIDC_ISSUER", "OIDC_CLIENT_ID",
+             "OIDC_HOSTS", "OIDC_ADMIN_GROUP", "OIDC_USER_GROUP")
 
 
 def mask(text: str) -> str:
     """Mask addresses before anything is shared."""
-    return _IPV4.sub("x.x.x.x", _URL.sub(r"\1<host>", text))
+    return _IPV6.sub("<ipv6>", _IPV4.sub("x.x.x.x", _URL.sub(r"\1<host>", text)))
 
 
 class _Recent(logging.Handler):
@@ -150,18 +159,19 @@ def _scrub(value, hide):
 
 def _hider(printers: list[dict]):
     """Replaces serial numbers, addresses, access codes and names of the printers."""
-    swaps: list[tuple[str, str]] = []
+    swaps: list[tuple[str, str, bool]] = []
     for i, p in enumerate(printers, 1):
         for field, label in (("code", "<removed>"), ("id", f"<printer {i} id>"), ("ip", "<host>"),
                              ("name", f"printer {i}")):
             value = str(p.get(field) or "").strip()
             if len(value) >= 2:
-                swaps.append((value, label))
+                swaps.append((value, label, field == "name" and len(value) < 4))
     swaps.sort(key=lambda s: -len(s[0]))
+    compiled = [(re.compile(rf"(?<!\w){re.escape(v)}(?!\w)") if whole else v, label) for v, label, whole in swaps]
 
     def hide(text: str) -> str:
-        for value, label in swaps:
-            text = text.replace(value, label)
+        for needle, label in compiled:
+            text = needle.sub(label, text) if isinstance(needle, re.Pattern) else text.replace(needle, label)
         return mask(text)
     return hide
 

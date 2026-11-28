@@ -244,7 +244,7 @@ def authenticate(name: str, password: str) -> dict | None:
     with store.connect() as con:
         row = con.execute("SELECT id, name, role, password_hash FROM users WHERE name = ?",
                           (" ".join(name.split()),)).fetchone()
-    if not row:
+    if not row or row["password_hash"] == NO_PASSWORD:
         _DUMMY_HASH = _DUMMY_HASH or hash_password(secrets.token_hex(8))
         verify_password(password, _DUMMY_HASH)
         return None
@@ -345,12 +345,17 @@ def setup_code_valid(code: str) -> bool:
 
 
 def finish_setup(name: str, password: str, repeat: str) -> int:
-    if has_users():
-        raise UserError("Die Einrichtung ist schon abgeschlossen.")
+    name = _clean_name(name)
     check_password_rules(password, repeat)
-    user_id = create_user(name, password, "admin")
-    store.save_settings({SETUP_KEY: None})
-    return user_id
+    hashed = hash_password(password)
+    with store.connect() as con:
+        con.execute("BEGIN IMMEDIATE")
+        if con.execute("SELECT 1 FROM users LIMIT 1").fetchone():
+            raise UserError("Die Einrichtung ist schon abgeschlossen.")
+        cur = con.execute("INSERT INTO users (name, password_hash, role, created) VALUES (?, ?, 'admin', ?)",
+                          (name, hashed, time.time()))
+        con.execute("DELETE FROM settings WHERE key = ?", (SETUP_KEY,))
+        return cur.lastrowid
 
 
 # --- Sessions -------------------------------------------------------------------

@@ -148,9 +148,13 @@ def qoi_to_png(data: bytes) -> bytes | None:
             b1 = data[pos]
             pos += 1
             if b1 == 0xFE:
+                if pos + 3 > end:
+                    break
                 r, g, b = data[pos], data[pos + 1], data[pos + 2]
                 pos += 3
             elif b1 == 0xFF:
+                if pos + 4 > end:
+                    break
                 r, g, b, a = data[pos], data[pos + 1], data[pos + 2], data[pos + 3]
                 pos += 4
             elif b1 >> 6 == 0:
@@ -160,6 +164,8 @@ def qoi_to_png(data: bytes) -> bytes | None:
                 g = (g + ((b1 >> 2) & 3) - 2) & 255
                 b = (b + (b1 & 3) - 2) & 255
             elif b1 >> 6 == 2:
+                if pos >= end:
+                    break
                 b2 = data[pos]
                 pos += 1
                 dg = (b1 & 63) - 32

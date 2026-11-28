@@ -129,91 +129,93 @@ const tabTitle = (items) => {
   window.addEventListener("pageshow", (e) => { if (e.persisted) resume(Infinity); });
 })();
 
-document.querySelectorAll("[data-live-print]").forEach((wrap) => {
-  const link = wrap.querySelector("[data-live-link]");
-  const text = wrap.querySelector("[data-live-text]");
+const liveWraps = [...document.querySelectorAll("[data-live-print]")];
+const liveBadges = document.querySelectorAll("[data-live-project], [data-live-job]");
+const liveSeen = new Set();
+
+const updateLiveWraps = (items) => {
+  if (!liveWraps.length) return;
+  tabTitle(items);
+  liveWraps.forEach((wrap) => {
+    const link = wrap.querySelector("[data-live-link]");
+    const text = wrap.querySelector("[data-live-text]");
+    const more = wrap.querySelector("[data-live-more]");
+    const list = wrap.querySelector("[data-live-list]");
+    wrap.hidden = items.length === 0;
+    if (!items.length) return;
+    text.textContent = items[0].text;
+    link.href = items[0].url;
+    more.hidden = items.length < 2;
+    more.textContent = "+" + (items.length - 1);
+    if (items.length < 2) { list.hidden = true; more.setAttribute("aria-expanded", "false"); }
+    list.replaceChildren(...items.map((i) => {
+      const li = document.createElement("li");
+      const a = document.createElement("a");
+      a.href = i.url;
+      a.textContent = i.text;
+      li.append(a);
+      return li;
+    }));
+  });
+};
+
+const updateLiveBadges = (items) => {
+  if (!liveBadges.length || document.hidden) return;
+  const fmtPct = (v) => Math.round(v).toLocaleString(document.documentElement.lang || undefined);
+  const byProject = new Map();
+  items.filter((i) => i.project != null).forEach((i) => {
+    const key = String(i.project);
+    byProject.set(key, [...(byProject.get(key) || []), i]);
+  });
+  const byJob = new Map(items.filter((i) => i.job != null).map((i) => [String(i.job), i]));
+  let ended = false;
+  liveBadges.forEach((badge) => {
+    if (badge.dataset.liveJob) {
+      const item = byJob.get(badge.dataset.liveJob);
+      if (item && item.progress != null) badge.textContent = `${badge.dataset.label} ${fmtPct(item.progress)} %`;
+      // Reported a moment ago, not anymore: the print has ended → reload so „Fertig“ is shown.
+      // Only if it was already reported on this page, otherwise a stuck entry would reload forever.
+      if (item) liveSeen.add(badge.dataset.liveJob);
+      else if (liveSeen.has(badge.dataset.liveJob)) ended = true;
+      return;
+    }
+    // Project tile: same project on several printers → „Druckt 2× 45 % / 12 %“
+    const jobs = byProject.get(badge.dataset.liveProject) || [];
+    if (!jobs.length) return;
+    const pcts = jobs.filter((i) => i.progress != null).map((i) => `${fmtPct(i.progress)} %`);
+    badge.textContent = [badge.dataset.label, jobs.length > 1 ? `${jobs.length}×` : "", pcts.join(" / ")]
+      .filter(Boolean).join(" ");
+  });
+  const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || "") ||
+    document.querySelector("details[open] textarea, dialog[open]");
+  if (ended && !typing) location.reload();
+};
+
+liveWraps.forEach((wrap) => {
   const more = wrap.querySelector("[data-live-more]");
   const list = wrap.querySelector("[data-live-list]");
   const setOpen = (open) => { list.hidden = !open; more.setAttribute("aria-expanded", String(open)); };
   more.addEventListener("click", () => setOpen(list.hidden));
   document.addEventListener("click", (e) => { if (!wrap.contains(e.target)) setOpen(false); });
   document.addEventListener("keydown", (e) => { if (e.key === "Escape") setOpen(false); });
-  const refresh = () => {
-    fetch("/api/printing", { headers: { Accept: "application/json" } })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((data) => {
-        if (!data) return;
-        const items = data.items || [];
-        tabTitle(items);
-        wrap.hidden = items.length === 0;
-        if (!items.length) return;
-        text.textContent = items[0].text;
-        link.href = items[0].url;
-        more.hidden = items.length < 2;
-        more.textContent = "+" + (items.length - 1);
-        if (items.length < 2) setOpen(false);
-        list.replaceChildren(...items.map((i) => {
-          const li = document.createElement("li");
-          const a = document.createElement("a");
-          a.href = i.url;
-          a.textContent = i.text;
-          li.append(a);
-          return li;
-        }));
-      })
-      .catch(() => {});
-  };
-  refresh();
-  setInterval(refresh, 15000);
-  document.addEventListener("plateshelf:resume", refresh);
 });
 
-// Refresh progress of running prints every 15 s: on the project tiles of the overview and in
-// the print lists (project page, history). The overview reloads anyway when a print starts or
-// ends (see below); this is only about the percentages.
-const liveBadges = document.querySelectorAll("[data-live-project], [data-live-job]");
-const liveSeen = new Set();
-if (liveBadges.length) {
-  const fmtPct = (v) => Math.round(v).toLocaleString(document.documentElement.lang || undefined);
-  const update = () => {
-    if (document.hidden) return;
+if (liveWraps.length || liveBadges.length) {
+  const refreshLive = () => {
+    if (!liveWraps.length && document.hidden) return;
     fetch("/api/printing", { headers: { Accept: "application/json" } })
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
         if (!data) return;
         const items = data.items || [];
-        const byProject = new Map();
-        items.filter((i) => i.project != null).forEach((i) => {
-          const key = String(i.project);
-          byProject.set(key, [...(byProject.get(key) || []), i]);
-        });
-        const byJob = new Map(items.filter((i) => i.job != null).map((i) => [String(i.job), i]));
-        let ended = false;
-        liveBadges.forEach((badge) => {
-          if (badge.dataset.liveJob) {
-            const item = byJob.get(badge.dataset.liveJob);
-            if (item && item.progress != null) badge.textContent = `${badge.dataset.label} ${fmtPct(item.progress)} %`;
-            // Reported a moment ago, not anymore: the print has ended → reload so „Fertig“ is shown.
-            // Only if it was already reported on this page, otherwise a stuck entry would reload forever.
-            if (item) liveSeen.add(badge.dataset.liveJob);
-            else if (liveSeen.has(badge.dataset.liveJob)) ended = true;
-            return;
-          }
-          // Project tile: same project on several printers → „Druckt 2× 45 % / 12 %“
-          const jobs = byProject.get(badge.dataset.liveProject) || [];
-          if (!jobs.length) return;
-          const pcts = jobs.filter((i) => i.progress != null).map((i) => `${fmtPct(i.progress)} %`);
-          badge.textContent = [badge.dataset.label, jobs.length > 1 ? `${jobs.length}×` : "", pcts.join(" / ")]
-            .filter(Boolean).join(" ");
-        });
-        const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || "") ||
-          document.querySelector("details[open] textarea, dialog[open]");
-        if (ended && !typing) location.reload();
+        updateLiveWraps(items);
+        updateLiveBadges(items);
       })
       .catch(() => {});
   };
-  setInterval(update, 15000);
-  document.addEventListener("plateshelf:resume", update);
+  if (liveWraps.length) refreshLive();
+  setInterval(refreshLive, 15000);
+  document.addEventListener("plateshelf:resume", refreshLive);
 }
 
 // Overview: show new prints from the printer (or other changes) automatically. Polls every
@@ -531,7 +533,7 @@ document.querySelectorAll("[data-plate-nav]").forEach((nav) => {
       const hasPlates = f.querySelector(".plate");
       f.hidden = !shown(f) || (single && hasPlates && !f.contains(current));
     });
-    links.forEach((a) => a.setAttribute("aria-current", String(a.dataset.plateLink === current.id)));
+    links.forEach((a) => a.setAttribute("aria-current", String(!!current && a.dataset.plateLink === current.id)));
     nav.querySelectorAll("[data-plate-mode]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.plateMode === mode)));
   };
   const select = (id, scroll) => {

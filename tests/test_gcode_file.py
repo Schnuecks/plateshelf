@@ -235,3 +235,12 @@ def test_bed_area_for_the_viewer(tmp_path):
     path = tmp_path / "Benchy.gcode"
     path.write_text(prusa_gcode())
     assert bed_area(path) == [0, -4, 250, 210]
+
+
+def test_qoi_truncated_does_not_crash():
+    import struct
+    from app.gcode_file import qoi_to_png
+    for payload in (b"\xFE\x01", b"\xFF\x01\x02", b"\x80"):
+        raw = b"qoif" + struct.pack(">IIBB", 2, 2, 4, 0) + payload + b"\x00" * 7 + b"\x01"
+        png = qoi_to_png(raw)
+        assert png and png.startswith(b"\x89PNG")

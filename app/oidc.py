@@ -172,19 +172,24 @@ def verify_id_token(token: str, nonce: str) -> dict:
     if alg not in _ALGS:  # "none" and HS* (shared secret) are not supported here
         raise OIDCError(f"Signaturverfahren {alg!r} wird nicht unterstützt")
     kid = header.get("kid")
-    for force in (False, True):  # unknown key ID: the provider may have new keys
+    verified = False
+    had_candidates = False
+    for force in (False, True):  # unknown or rotated key: refresh JWKS once
         candidates = [k for k in _keys(force) if k.get("use", "sig") == "sig" and (kid is None or k.get("kid") == kid)]
         if candidates:
+            had_candidates = True
+        for jwk in candidates:
+            try:
+                _verify_signature(alg, jwk, f"{head}.{payload}".encode(), signature)
+                verified = True
+                break
+            except (InvalidSignature, KeyError, ValueError):
+                continue
+        if verified:
             break
-    if not candidates:
+    if not had_candidates:
         raise OIDCError(f"Kein Schlüssel {kid!r} beim Anbieter")
-    for jwk in candidates:
-        try:
-            _verify_signature(alg, jwk, f"{head}.{payload}".encode(), signature)
-            break
-        except (InvalidSignature, KeyError, ValueError):
-            continue
-    else:
+    if not verified:
         raise OIDCError("Signatur des ID-Tokens ist ungültig")
 
     client_id = os.environ.get("OIDC_CLIENT_ID", "").strip()

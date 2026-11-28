@@ -47,13 +47,13 @@ def _form_data(fid: int, plate: int, printer_id: str | None):
 
 
 @router.get("/print/{fid}/{plate}")
-def print_form(request: Request, fid: int, plate: int, printer: str | None = None, error: str | None = None):
+def print_form(request: Request, fid: int, plate: int, printer: str | None = None):
     if not can_edit(request):
         raise HTTPException(403)
     if not print_send.enabled():
         raise HTTPException(404)
     data = _form_data(fid, plate, printer)
-    data["error"] = error
+    data["error"] = None
     data["back"] = f"/p/{data['file']['project_id']}#platte-{fid}-{plate}"
     return templates.TemplateResponse(request, "print.html", data)
 
@@ -75,9 +75,11 @@ async def print_start(request: Request, fid: int, plate: int, printer: str = For
             raise UserError("Bitte bestätige, dass das Druckbett leer ist.")
         mapping: dict[int, int] = {}
         for fil in data["plate"]["filaments"]:
-            raw = str(form.get(f"slot_{fil['slot']}", ""))
-            if raw.lstrip("-").isdigit():
+            raw = str(form.get(f"slot_{fil['slot']}", "")).strip()
+            try:
                 mapping[fil["slot"]] = int(raw)
+            except ValueError:
+                pass
         await run_in_threadpool(print_send.send, target, fid, plate, mapping,
                                 bed_leveling=bool(bed_leveling), timelapse=bool(timelapse))
     except UserError as exc:

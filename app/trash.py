@@ -210,9 +210,14 @@ def purge(entry_id: int) -> None:
 def purge_all() -> int:
     with store.connect() as con:
         ids = [r["id"] for r in con.execute("SELECT id FROM trash")]
+    removed = 0
     for i in ids:
-        purge(i)
-    return len(ids)
+        try:
+            purge(i)
+            removed += 1
+        except LookupError:
+            pass
+    return removed
 
 
 def purge_expired(days: int | None = None, now: float | None = None) -> int:
@@ -222,11 +227,16 @@ def purge_expired(days: int | None = None, now: float | None = None) -> int:
     limit = (now or time.time()) - days * 86400
     with store.connect() as con:
         ids = [r["id"] for r in con.execute("SELECT id FROM trash WHERE since < ?", (limit,))]
+    removed = 0
     for i in ids:
-        purge(i)
-    if ids:
-        log.info("Papierkorb: %d abgelaufene Einträge endgültig gelöscht", len(ids))
-    return len(ids)
+        try:
+            purge(i)
+            removed += 1
+        except LookupError:
+            pass
+    if removed:
+        log.info("Papierkorb: %d abgelaufene Einträge endgültig gelöscht", removed)
+    return removed
 
 
 # --- Sync with the folder -----------------------------------------------------

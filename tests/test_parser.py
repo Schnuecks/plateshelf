@@ -80,3 +80,6 @@ def test_to_float():
     assert _to_float(20) == 20.0
     assert _to_float(None) is None
     assert _to_float("abc") is None
+    assert _to_float("nan") is None
+    assert _to_float("inf") is None
+    assert _to_float("-inf") is None
