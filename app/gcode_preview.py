@@ -26,8 +26,10 @@ import json
 import math
 import re
 import threading
+import time
 import zipfile
 from array import array
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -98,6 +100,47 @@ LAYER_MARKS = ("; CHANGE_LAYER", ";LAYER_CHANGE", ";LAYER:")
 
 _jobs: dict[str, dict] = {}
 _jobs_lock = threading.Lock()
+MAX_WORKERS = 2
+ERROR_TTL = 30.0  # failed previews may be retried after this many seconds
+_executor = ThreadPoolExecutor(max_workers=MAX_WORKERS, thread_name_prefix="preview")
+
+
+class _CappedStream:
+    """Caps decompressed bytes read from a ZIP stream, even if the header size lies."""
+
+    def __init__(self, fh, limit: int):
+        self.fh, self.left = fh, limit
+
+    def read(self, n: int = -1) -> bytes:
+        data = self.fh.read(self.left + 1 if n is None or n < 0 else min(n, self.left + 1))
+        self.left -= len(data)
+        if self.left < 0:
+            raise UserError("Der G-Code dieser Platte ist zu groß für die 3D-Vorschau.")
+        return data
+
+    read1 = read
+
+    def tell(self) -> int:
+        return self.fh.tell()
+
+    def readable(self) -> bool:
+        return True
+
+    def seekable(self) -> bool:
+        return False
+
+    def writable(self) -> bool:
+        return False
+
+    def flush(self) -> None:
+        pass
+
+    def close(self) -> None:
+        self.fh.close()
+
+    @property
+    def closed(self) -> bool:
+        return self.fh.closed
 
 
 def _tolerance(gcode_bytes: int) -> float:
@@ -186,7 +229,8 @@ def _open_gcode(path: Path, plate: int):
         if size > MAX_PLATE_GCODE:  # zipfile reads no further than this, but a bomb could claim terabytes
             raise UserError("Der G-Code dieser Platte ist zu groß für die 3D-Vorschau.")
         with z.open(name) as raw:
-            yield (io.TextIOWrapper(raw, encoding="utf-8", errors="replace"), size, _diameters(z),
+            capped = _CappedStream(raw, MAX_PLATE_GCODE)
+            yield (io.TextIOWrapper(capped, encoding="utf-8", errors="replace"), size, _diameters(z),
                    lambda: raw.tell() / size)
 
 
@@ -509,7 +553,7 @@ def _run_job(key, job, src_path, plate, out_base):
             from . import render
             render.ensure(int(fid), int(idx))
     except Exception as exc:  # noqa: BLE001
-        job.update(state="error", error=str(exc))
+        job.update(state="error", error=str(exc), at=time.monotonic())
     finally:
         if job["state"] == "ready":
             with _jobs_lock:
@@ -525,13 +569,17 @@ def status(src_path: Path, plate: int, out_base: Path, background: bool = True) 
         return {"state": "ready"}
     key = str(out_base)
     run_here = False
+    now = time.monotonic()
     with _jobs_lock:
         job = _jobs.get(key)
+        if job is not None and job["state"] == "error" and now - job.get("at", 0.0) >= ERROR_TTL:
+            _jobs.pop(key, None)
+            job = None
         if job is None:
             job = {"state": "building", "value": 0.0}
             _jobs[key] = job
             if background:
-                threading.Thread(target=_run_job, args=(key, job, src_path, plate, out_base), daemon=True).start()
+                _executor.submit(_run_job, key, job, src_path, plate, out_base)
             else:
                 run_here = True
     if run_here:

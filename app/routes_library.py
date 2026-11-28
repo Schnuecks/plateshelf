@@ -232,7 +232,7 @@ def _group_key(pid: int) -> str:
 @router.post("/p/{pid}/photos")
 async def photos_upload(pid: int, files: list[UploadFile] = File(...)):
     _require_writable()
-    key = _group_key(pid)
+    key = await run_in_threadpool(_group_key, pid)
     saved = failed = 0
     for upload in files:
         if not upload.filename:
@@ -243,9 +243,13 @@ async def photos_upload(pid: int, files: list[UploadFile] = File(...)):
         except i18n.UserError:
             failed += 1
     if saved:  # the first photo becomes the cover image as long as there is none
-        with store.connect() as con:
-            con.execute("UPDATE projects SET cover_photo = ?, updated = ? WHERE id = ? AND COALESCE(cover_photo, '') = ''",
-                        (photos.list_photos(key)[0], time.time(), pid))
+        def _set_initial_cover():
+            existing = photos.list_photos(key)
+            if existing:
+                with store.connect() as con:
+                    con.execute("UPDATE projects SET cover_photo = ?, updated = ? WHERE id = ? "
+                                "AND COALESCE(cover_photo, '') = ''", (existing[0], time.time(), pid))
+        await run_in_threadpool(_set_initial_cover)
     return RedirectResponse(f"/p/{pid}?photos={saved}&photo_errors={failed}#photos", status_code=303)
 
 
@@ -375,32 +379,21 @@ def _merge_tags(*parts: str) -> str:
     return ", ".join(dict.fromkeys(t.strip() for part in parts for t in part.split(",") if t.strip()))
 
 
-@router.post("/bulk")
-async def bulk_edit(request: Request):
-    """Several projects from the overview: set status, add a tag or move to the trash."""
-    form = await request.form()
-    ids = list(dict.fromkeys(int(x) for x in form.getlist("pid") if str(x).isdigit()))
-    target = _local_target(str(form.get("next") or "/"))
-    sep = "&" if "?" in target else "?"
-    if not ids:
-        return RedirectResponse(target, status_code=303)
-    if form.get("action") == "trash":
-        _require_writable()
-        moved = 0
-        with store.connect() as con:
-            for pid in ids:
-                fids = [r["id"] for r in con.execute("SELECT id FROM files WHERE project_id = ?", (pid,))]
-                if fids:
-                    try:
-                        trash.delete(con, fids, "projekt")
-                    except ValueError as exc:
-                        raise HTTPException(400, str(exc)) from None
-                    moved += 1
-        return RedirectResponse(f"{target}{sep}bulk_trashed={moved}", status_code=303)
-    status = str(form.get("status", "-"))
-    tag = str(form.get("add_tag", "")).strip()
-    if status != "-" and status not in STATUSES:
-        raise HTTPException(400, _("Unbekannter Status"))
+def _bulk_trash(ids: list[int]) -> int:
+    moved = 0
+    with store.connect() as con:
+        for pid in ids:
+            fids = [r["id"] for r in con.execute("SELECT id FROM files WHERE project_id = ?", (pid,))]
+            if fids:
+                try:
+                    trash.delete(con, fids, "projekt")
+                except ValueError as exc:
+                    raise HTTPException(400, str(exc)) from None
+                moved += 1
+    return moved
+
+
+def _bulk_update(ids: list[int], status: str, tag: str) -> int:
     changed = 0
     with store.connect() as con:
         for pid in ids:
@@ -413,6 +406,27 @@ async def bulk_edit(request: Request):
                 con.execute("UPDATE projects SET status = ?, tags = ?, updated = ? WHERE id = ?",
                             (new_status, new_tags, time.time(), pid))
                 changed += 1
+    return changed
+
+
+@router.post("/bulk")
+async def bulk_edit(request: Request):
+    """Several projects from the overview: set status, add a tag or move to the trash."""
+    form = await request.form()
+    ids = list(dict.fromkeys(int(x) for x in form.getlist("pid") if str(x).isdigit()))
+    target = _local_target(str(form.get("next") or "/"))
+    sep = "&" if "?" in target else "?"
+    if not ids:
+        return RedirectResponse(target, status_code=303)
+    if form.get("action") == "trash":
+        _require_writable()
+        moved = await run_in_threadpool(_bulk_trash, ids)
+        return RedirectResponse(f"{target}{sep}bulk_trashed={moved}", status_code=303)
+    status = str(form.get("status", "-"))
+    tag = str(form.get("add_tag", "")).strip()
+    if status != "-" and status not in STATUSES:
+        raise HTTPException(400, _("Unbekannter Status"))
+    changed = await run_in_threadpool(_bulk_update, ids, status, tag)
     return RedirectResponse(f"{target}{sep}bulk={changed}", status_code=303)
 
 
@@ -664,29 +678,33 @@ def download_project(pid: int):
     os.close(fd)
     target = Path(name)
     used: set[str] = set()
-    # Sliced files are already compressed: only store, do not compress again
-    with zipfile.ZipFile(target, "w", zipfile.ZIP_STORED) as z:
-        for row in rows:
-            path = (store.LIBRARY_DIR / row["path"]).resolve()
-            if not path.is_relative_to(root) or not path.is_file():
-                continue
-            arcname = path.name
-            n = 2
-            while arcname.lower() in used:  # same names from different folders
-                arcname = f"{path.stem} ({n}){path.suffix}"
-                n += 1
-            used.add(arcname.lower())
-            z.write(path, arcname)
-        info = [f"{_('Projekt')}: {project['name']}"]
-        if project["status"]:
-            info.append(f"{_('Status')}: {_(STATUSES.get(project['status'], project['status']))}")
-        if project["tags"]:
-            info.append(f"{_('Tags')}: {project['tags']}")
-        if project["source_url"]:
-            info.append(f"{_('Quelle')}: {project['source_url']}")
-        if project["notes"]:
-            info += ["", project["notes"]]
-        z.writestr(f"{_('Projekt')}.txt", "\n".join(info) + "\n", compress_type=zipfile.ZIP_DEFLATED)
+    try:
+        # Sliced files are already compressed: only store, do not compress again
+        with zipfile.ZipFile(target, "w", zipfile.ZIP_STORED) as z:
+            for row in rows:
+                path = (store.LIBRARY_DIR / row["path"]).resolve()
+                if not path.is_relative_to(root) or not path.is_file():
+                    continue
+                arcname = path.name
+                n = 2
+                while arcname.lower() in used:  # same names from different folders
+                    arcname = f"{path.stem} ({n}){path.suffix}"
+                    n += 1
+                used.add(arcname.lower())
+                z.write(path, arcname)
+            info = [f"{_('Projekt')}: {project['name']}"]
+            if project["status"]:
+                info.append(f"{_('Status')}: {_(STATUSES.get(project['status'], project['status']))}")
+            if project["tags"]:
+                info.append(f"{_('Tags')}: {project['tags']}")
+            if project["source_url"]:
+                info.append(f"{_('Quelle')}: {project['source_url']}")
+            if project["notes"]:
+                info += ["", project["notes"]]
+            z.writestr(f"{_('Projekt')}.txt", "\n".join(info) + "\n", compress_type=zipfile.ZIP_DEFLATED)
+    except Exception:
+        target.unlink(missing_ok=True)
+        raise
     filename = _clean_name(project["name"]) or "PlateShelf"
     return FileResponse(target, filename=f"{filename}.zip", media_type="application/zip",
                         background=BackgroundTask(target.unlink))

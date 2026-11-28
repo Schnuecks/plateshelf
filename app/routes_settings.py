@@ -19,6 +19,7 @@ from .i18n import gettext as _
 from .web import APP_VERSION, ONE_YEAR, _local_target, audit, current_user, templates
 
 router = APIRouter()
+MAX_BACKUP_MB = int(os.environ.get("MAX_BACKUP_MB", "512"))
 
 
 def _printer_rows() -> list[dict]:
@@ -97,7 +98,11 @@ def backup_download():
     fd, name = tempfile.mkstemp(suffix=".sqlite", prefix="plateshelf-backup-")
     os.close(fd)
     target = Path(name)
-    backup.write(target)
+    try:
+        backup.write(target)
+    except Exception:
+        target.unlink(missing_ok=True)
+        raise
     return FileResponse(target, filename=f"plateshelf-backup-{time.strftime('%Y-%m-%d')}.sqlite",
                         media_type="application/vnd.sqlite3", background=BackgroundTask(target.unlink))
 
@@ -135,16 +140,21 @@ def _after_restore(request: Request, safety: str) -> RedirectResponse:
 async def backup_restore_upload(request: Request, file: UploadFile = File(...)):
     fd, name = tempfile.mkstemp(suffix=".sqlite", prefix="plateshelf-restore-")
     tmp = Path(name)
+    limit = MAX_BACKUP_MB * 1024 * 1024
+    written = 0
     try:
         with os.fdopen(fd, "wb") as out:
             while chunk := await file.read(1024 * 1024):
+                written += len(chunk)
+                if written > limit:
+                    raise i18n.UserError("Die Sicherung ist größer als {mb} MB.", mb=MAX_BACKUP_MB)
                 out.write(chunk)
         safety = await run_in_threadpool(backup.restore, tmp)
     except i18n.UserError as exc:
-        return _render_settings(request, backup_error=exc.translated(), status_code=400)
+        return await run_in_threadpool(_render_settings, request, backup_error=exc.translated(), status_code=400)
     finally:
         tmp.unlink(missing_ok=True)
-    return _after_restore(request, safety)
+    return await run_in_threadpool(_after_restore, request, safety)
 
 
 @router.post("/settings/backup/file/{name}/restore")
@@ -334,7 +344,7 @@ async def settings_save(request: Request):
     new_price = _number(form.get("neuer_filamentpreis"), 0, 1000)
     if keyword and new_price is not None:
         values[f"filamentpreis:{keyword}"] = new_price
-    store.save_settings(values)
+    await run_in_threadpool(store.save_settings, values)
     return RedirectResponse("/settings?saved=1#power", status_code=303)
 
 

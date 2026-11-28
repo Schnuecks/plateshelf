@@ -126,8 +126,10 @@ def check(path: Path) -> None:
 
 def restore(path: Path) -> str:
     """Restores a backup; the current state is backed up first. Returns that backup's name."""
+    from . import print_history, printer_import
     check(path)
-    with _restore_lock, store._scan_lock:  # no scanning during the swap
+    # Pause background writers in fixed lock order to avoid deadlocks and SQLite conflicts
+    with _restore_lock, printer_import._lock, store._scan_lock, print_history._lock:
         folder = backup_dir()
         folder.mkdir(parents=True, exist_ok=True)
         safety = folder / time.strftime("plateshelf-%Y-%m-%d-vor-wiederherstellung-%H%M%S.sqlite")

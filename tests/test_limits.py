@@ -131,3 +131,49 @@ def test_printer_download_stops_beyond_the_listed_size(tmp_path):
         out.write(b"67890")
         with pytest.raises(OSError):
             out.write(b"!")
+
+
+def test_bgcode_heatshrink_bomb_is_capped(tmp_path):
+    import heatshrink2
+    data = heatshrink2.compress(b"x=1\n" * 50_000, window_sz2=11, lookahead_sz2=4)
+    head = struct.pack("<HHI", bgcode.FILE_META, 2, 16) + struct.pack("<I", len(data))
+    path = tmp_path / "HeatshrinkBombe.bgcode"
+    path.write_bytes(b"GCDE" + struct.pack("<IH", 1, 0) + head + b"\0\0" + data)
+    with pytest.raises(ValueError, match="größer als angegeben"):
+        bgcode.read_meta(path)
+
+
+def test_preview_stream_caps_lying_zip_header(tmp_path, monkeypatch):
+    import io
+    from app import gcode_preview
+    from app.i18n import UserError
+    # Direct stream cap: stops reading as soon as limit is exceeded
+    stream = gcode_preview._CappedStream(io.BytesIO(b"G1 X1 Y1 E0.1\n" * 100), 100)
+    assert len(stream.read(80)) == 80
+    with pytest.raises(UserError, match="zu groß"):
+        stream.read(80)
+    # 3MF member whose unpacked stream exceeds MAX_PLATE_GCODE (even with a forged header size)
+    src = tmp_path / "Bombe.gcode.3mf"
+    with zipfile.ZipFile(src, "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr("Metadata/plate_1.gcode", "; CHANGE_LAYER\nG1 X1 Y1 E0.1\n" * 500)
+    monkeypatch.setattr(gcode_preview, "MAX_PLATE_GCODE", 256)
+    with pytest.raises(UserError, match="zu groß"):
+        gcode_preview.convert(src, 1, tmp_path / "out" / "1_1")
+
+
+def test_oidc_pending_and_passkey_challenges_are_capped(monkeypatch):
+    from app import oidc, passkeys
+    monkeypatch.setattr(oidc, "_pending", {})
+    monkeypatch.setattr(oidc, "MAX_PENDING", 5)
+    monkeypatch.setenv("OIDC_ISSUER", "https://sso.example")
+    monkeypatch.setenv("OIDC_CLIENT_ID", "ps")
+    monkeypatch.setattr(oidc, "discovery", lambda: {"authorization_endpoint": "https://sso.example/auth"})
+    for _ in range(12):
+        oidc.start("https://app.example/login/oidc/callback", "/")
+    assert len(oidc._pending) == 5
+
+    monkeypatch.setattr(passkeys, "_challenges", {})
+    monkeypatch.setattr(passkeys, "MAX_CHALLENGES", 5)
+    for _ in range(12):
+        passkeys.authentication_options("app.example")
+    assert len(passkeys._challenges) == 5
