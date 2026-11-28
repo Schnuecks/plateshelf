@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 from fastapi import APIRouter, Form, HTTPException, Request
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import RedirectResponse
 
 from . import print_send
@@ -64,7 +65,7 @@ async def print_start(request: Request, fid: int, plate: int, printer: str = For
         raise HTTPException(403)
     if not print_send.enabled():
         raise HTTPException(404)
-    data = _form_data(fid, plate, printer)
+    data = await run_in_threadpool(_form_data, fid, plate, printer)
     target = next((p for p in data["printers"] if p["id"] == printer), None)
     if target is None:
         raise HTTPException(400, _("Drucker nicht gefunden"))
@@ -77,8 +78,8 @@ async def print_start(request: Request, fid: int, plate: int, printer: str = For
             raw = str(form.get(f"slot_{fil['slot']}", ""))
             if raw.lstrip("-").isdigit():
                 mapping[fil["slot"]] = int(raw)
-        print_send.send(target, fid, plate, mapping, bed_leveling=bool(bed_leveling),
-                        timelapse=bool(timelapse))
+        await run_in_threadpool(print_send.send, target, fid, plate, mapping,
+                                bed_leveling=bool(bed_leveling), timelapse=bool(timelapse))
     except UserError as exc:
         data.update(error=exc.translated(), back=f"/p/{data['file']['project_id']}#platte-{fid}-{plate}")
         # 200, not 400: reverse proxies with their own error pages would hide the message

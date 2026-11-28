@@ -209,3 +209,42 @@ def test_off_by_default(plate, printer, monkeypatch):
         assert "Drucken aus PlateShelf erlauben" in client.get("/settings").text
         client.post("/settings/print-send", data={"send_enabled": "1"})
         assert ps.enabled() and f'href="/print/{plate["id"]}/1"' in client.get(f"/p/{plate['project_id']}").text
+
+
+def test_send_handles_ftp_connect_error_and_concurrent_start(plate, printer, monkeypatch):
+    import threading
+    from app import main
+
+    def fail_connect(_printer):
+        raise TimeoutError("printer unreachable")
+
+    monkeypatch.setattr(pi, "_connect", fail_connect)
+    with pytest.raises(ps.UserError, match="nicht auf den Drucker laden"):
+        ps.send(P2S, plate["id"], 1, {1: 1, 2: 0})
+
+    # HTTP route shows the error instead of 500
+    monkeypatch.setenv("SCAN_INTERVAL", "3600")
+    with TestClient(main.app) as client:
+        r = client.post(f"/print/{plate['id']}/1",
+                        data={"printer": P2S["id"], "slot_1": "1", "slot_2": "0", "bed_clear": "1"})
+        assert r.status_code == 200 and "nicht auf den Drucker laden" in r.text
+
+    # Concurrent send on the same printer is rejected cleanly
+    entered, release = threading.Event(), threading.Event()
+
+    class SlowFtp(FakeFtp):
+        def storbinary(self, cmd, fh, blocksize=None):
+            entered.set()
+            release.wait(5)
+            super().storbinary(cmd, fh, blocksize)
+
+    monkeypatch.setattr(pi, "_connect", lambda _p: SlowFtp())
+    t = threading.Thread(target=ps.send, args=(P2S, plate["id"], 1, {1: 1, 2: 0}))
+    t.start()
+    assert entered.wait(2)
+    try:
+        with pytest.raises(ps.UserError, match="beschäftigt"):
+            ps.send(P2S, plate["id"], 1, {1: 1, 2: 0})
+    finally:
+        release.set()
+        t.join(5)

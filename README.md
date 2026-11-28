@@ -102,8 +102,9 @@ careful with both:
 
 - **Files:** size limits for every part of a `.3mf`, `.gcode` or `.bgcode` file (no zip bombs),
   safe file names, photos re-encoded without metadata.
-- **Printers:** the import only lists and downloads files – PlateShelf never starts a print or
-  sends commands to a printer. With `SECRET_KEY` set, printer credentials are stored encrypted.
+- **Printers:** the import only lists and downloads files; sending prints to a printer is
+  switched off by default and must be enabled explicitly. With `SECRET_KEY` set, printer
+  credentials are stored encrypted.
 - **Sign-in:** per-address and per-user limits on failed sign-ins, passkeys, single sign-on that
   never takes over an existing account by its name, a strict Content Security Policy without
   inline code, and a container without root.

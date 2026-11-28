@@ -550,6 +550,34 @@ def test_statistics_empty(ready):
         assert "Noch keine Drucke" in client.get("/statistics").text
 
 
+def test_statistics_counts_only_printed_plate_and_actual_filament(ready, sample):
+    from app import statistics
+    sample(ready / "Multi.gcode.3mf", [
+        {"idx": 1, "sec": 1800, "layers": 2, "fil": [(1, "#FF0000FF", 20.0)]},
+        {"idx": 2, "sec": 7200, "layers": 4, "fil": [(2, "#00FF00FF", 80.0)]},
+    ], types=("PLA", "PETG"), costs=("20", "30"))
+    with store.connect() as con:
+        con.execute("INSERT INTO printer_files (printer, remote_name, size, remote_date, local_path, printer_name, "
+                    "imported) VALUES ('SER1', 'Multi.gcode.3mf', 1, 'x', 'Multi.gcode.3mf', 'P2S', 0)")
+    store.scan(wait=True)
+    now = time.time()
+    ph.record(BAMBU, "p1", "completed", remote_name="Multi.gcode.3mf", plate=1,
+              started=now - 3600, ended=now - 1800, duration_s=1800)
+    with store.connect() as con:
+        con.execute("UPDATE print_jobs SET local_path = 'Multi.gcode.3mf' WHERE job_key = 'p1'")
+    st = statistics.compute(now)
+    # Only plate 1 (20 g PLA, 0.40 EUR material), not plate 1 + plate 2 (100 g)
+    assert st["totals"]["filament_g"] == pytest.approx(20.0)
+    assert st["materials"] == [{"name": "PLA", "grams": pytest.approx(20.0)}]
+    assert st["totals"]["cost"] == pytest.approx(0.4 + 0.5 * 0.1 * 0.35)
+
+    # With actual AMS filament recorded (PETG loaded in slot 1 instead of PLA)
+    ph.set_filaments(BAMBU["id"], "p1", [{"slot": 1, "type": "PETG", "color": "#0000FF", "name": "PETG Basic"}])
+    st = statistics.compute(now)
+    assert st["totals"]["filament_g"] == pytest.approx(20.0)
+    assert st["materials"] == [{"name": "PETG", "grams": pytest.approx(20.0)}]
+
+
 def test_overview_in_steps(ready, sample):
     for i in range(65):
         sample(ready / f"Teil_{i:02d}.gcode.3mf", [{"idx": 1, "sec": 60, "layers": 2, "fil": [(1, "#FF0000FF", 1.0)]}])

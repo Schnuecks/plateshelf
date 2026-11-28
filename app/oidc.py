@@ -7,9 +7,9 @@ code; PlateShelf exchanges it directly with the provider for an ID token, checks
 signature (keys from JWKS), issuer, audience, expiry and nonce, and additionally fetches name
 and groups from the userinfo endpoint (Authelia only returns groups there).
 
-Accounts: on first sign-in, the account with the same username is linked or a new one is
-created (see auth.login_external). Roles come from OIDC_ADMIN_GROUP and OIDC_USER_GROUP,
-if set, and are then applied on every sign-in.
+Accounts: on first sign-in, a new account is created (existing accounts are never taken over
+by name; their owner links them on the account page, see auth.login_external). Roles come
+from OIDC_ADMIN_GROUP and OIDC_USER_GROUP, if set, and are then applied on every sign-in.
 """
 from __future__ import annotations
 

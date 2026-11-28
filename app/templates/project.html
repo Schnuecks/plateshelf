@@ -270,7 +270,7 @@
         </label>
         <label>{{ _('Tags') }} <span class="hint">{{ _('durch Komma getrennt') }}</span><input type="text" name="tags" value="{{ p.tags }}"></label>
         <label>{{ _('Quelle') }} <span class="hint">{{ _('z. B. MakerWorld-Link') }}</span><input type="url" name="source_url" value="{{ p.source_url }}"></label>
-        {% if p.source_url %}<a class="source" href="{{ p.source_url }}" target="_blank" rel="noopener">{{ _('Quelle öffnen') }}</a>{% endif %}
+        {% if p.source_url and p.source_url.lower().startswith(('http://', 'https://')) %}<a class="source" href="{{ p.source_url }}" target="_blank" rel="noopener">{{ _('Quelle öffnen') }}</a>{% endif %}
         <label>{{ _('Notizen') }}<textarea name="notes" rows="8">{{ p.notes }}</textarea></label>
         <button type="submit">{{ _('Änderungen speichern') }}</button>
         {% if request.query_params.get('saved') %}<p class="saved" role="status">{{ _('Gespeichert.') }}</p>{% endif %}
@@ -282,7 +282,7 @@
           {% if p.tags %}<div><dt>{{ _('Tags') }}</dt><dd>{{ p.tags }}</dd></div>{% endif %}
           {% if p.notes %}<div><dt>{{ _('Notizen') }}</dt><dd class="notes">{{ p.notes }}</dd></div>{% endif %}
         </dl>
-        {% if p.source_url %}<a class="source" href="{{ p.source_url }}" target="_blank" rel="noopener">{{ _('Quelle öffnen') }}</a>{% endif %}
+        {% if p.source_url and p.source_url.lower().startswith(('http://', 'https://')) %}<a class="source" href="{{ p.source_url }}" target="_blank" rel="noopener">{{ _('Quelle öffnen') }}</a>{% endif %}
       </section>
       {% endif %}
 

@@ -545,6 +545,7 @@
  "Unbekannter Status": "Unknown status",
  "Unbekanntes Gerät": "Unknown device",
  "Unbekanntes Projekt": "Unknown project",
+ "Ungültige Quell-URL (nur http:// oder https:// erlaubt)": "Invalid source URL (only http:// or https:// allowed)",
  "Unterseite": "Bottom surface",
  "Verbinde dein Konto mit {name}, um dich auch dort anzumelden. Du meldest dich dafür einmal bei {name} an.": "Link your account with {name} to sign in there as well. You sign in to {name} once to do so.",
  "Verbunden. Du kannst dich ab jetzt über {name} anmelden.": "Linked. From now on you can sign in with {name}.",
