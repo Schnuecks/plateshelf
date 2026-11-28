@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.7.2
+
+- **Statistics for multi-plate files:** completed prints of a single plate from a multi-plate `.gcode.3mf` now count only that plate's filament weight, cost and duration instead of all plates in the file, and use the actual AMS filament when reported.
+- **More reliable printer sync and print start:** fixed a lock leak if cache deduplication fails during printer sync, protected concurrent print starts per printer, handled FTPS connection errors cleanly, and moved blocking print-start and form I/O off the event loop.
+- **Security and resource hardening:** PrusaLink downloads now stay on the printer's origin, project source URLs accept `http://` and `https://` only, 3D preview builds use a bounded worker pool with stream size limits and retryable errors, `.bgcode` Heatshrink blocks decompress with a size cap, backup uploads enforce a size limit, and diagnostics mask IPv6 addresses and short printer names more carefully.
+- **Small fixes:** return 400 instead of 500 on malformed passkey/move/print inputs, refresh OIDC keys on rotation, deduplicate live-print polling in the browser, and update the security section in the README.
+- Updated dependencies: FastAPI 0.163.1, paho-mqtt 2.2.0.
+
 ## 1.7.1
 
 - **Security updates in the image:** the image now installs the Debian security updates that the base image does not contain yet. This fixes two vulnerabilities in zlib (CVE-2026-76844, CVE-2026-85091) and one in apt (CVE-2026-109518) that the weekly image scan reported.
