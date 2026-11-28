@@ -545,6 +545,7 @@
  "Unbekannter Status": "Statut inconnu",
  "Unbekanntes Gerät": "Appareil inconnu",
  "Unbekanntes Projekt": "Projet inconnu",
+ "Ungültige Quell-URL (nur http:// oder https:// erlaubt)": "URL source invalide (seuls http:// et https:// sont autorisés)",
  "Unterseite": "Surface inférieure",
  "Verbinde dein Konto mit {name}, um dich auch dort anzumelden. Du meldest dich dafür einmal bei {name} an.": "Lie ton compte à {name} pour pouvoir aussi te connecter par ce biais. Il suffit de te connecter une fois à {name}.",
  "Verbunden. Du kannst dich ab jetzt über {name} anmelden.": "Lié. Tu peux désormais te connecter avec {name}.",
