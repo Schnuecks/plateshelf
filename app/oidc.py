@@ -37,6 +37,7 @@ log = logging.getLogger("plateshelf")
 
 STATE_COOKIE = "oidc_state"
 STATE_SECONDS = 600       # how long the sign-in at the provider may take
+MAX_PENDING = 1000        # cap open sign-in flows in memory
 CACHE_SECONDS = 3600      # provider discovery and keys
 CLOCK_SKEW = 60
 TIMEOUT = 10
@@ -213,6 +214,9 @@ def start(redirect_uri: str, target: str, link_user: int | None = None) -> tuple
     with _lock:
         for key in [k for k, v in _pending.items() if v["expires"] < now]:
             del _pending[key]
+        if len(_pending) >= MAX_PENDING:
+            for key in sorted(_pending, key=lambda k: _pending[k]["expires"])[:len(_pending) - MAX_PENDING + 1]:
+                del _pending[key]
         _pending[state] = {"nonce": nonce, "verifier": verifier, "target": target, "link_user": link_user,
                            "redirect_uri": redirect_uri, "expires": now + STATE_SECONDS}
     params = {

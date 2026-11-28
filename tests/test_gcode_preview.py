@@ -131,3 +131,23 @@ G1 X10 Y0 E0.5
         z.writestr("Metadata/plate_1.gcode", gcode)
     meta = convert(src, 1, tmp_path / "out" / "1_1")
     assert meta["tools"] == [3]
+
+
+def test_failed_preview_can_be_retried_after_error_ttl(lib, tmp_path, monkeypatch):
+    from app import gcode_preview
+    src = tmp_path / "retry.gcode.3mf"
+    with zipfile.ZipFile(src, "w") as z:
+        z.writestr("Metadata/plate_1.gcode", "; empty\n")
+    out = tmp_path / "out" / "9_1"
+    monkeypatch.setattr(gcode_preview, "ERROR_TTL", 60.0)
+    monkeypatch.setattr(gcode_preview, "_jobs", {})
+    st = gcode_preview.status(src, 1, out, background=False)
+    assert st["state"] == "error"
+    # Fix the file: still returns cached error before TTL expires
+    with zipfile.ZipFile(src, "w") as z:
+        z.writestr("Metadata/plate_1.gcode", "; CHANGE_LAYER\nG1 Z0.2\nG0 X0 Y0\nG1 X10 Y0 E0.5\n")
+    assert gcode_preview.status(src, 1, out, background=False)["state"] == "error"
+    # Once ERROR_TTL has passed, retrying succeeds
+    gcode_preview._jobs[str(out)]["at"] -= 120.0
+    st = gcode_preview.status(src, 1, out, background=False)
+    assert st["state"] == "ready"

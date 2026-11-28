@@ -6,6 +6,7 @@ from __future__ import annotations
 import logging
 
 from fastapi import APIRouter, Form, Request
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse, RedirectResponse
 
 from . import auth, oidc, passkeys
@@ -105,21 +106,22 @@ def passkey_login_options(request: Request):
 async def passkey_login(request: Request):
     if not auth.enabled():
         return _json_error(passkeys.EXPIRED)
-    if auth.locked_out(_address(request)):
-        return JSONResponse({"error": _lockout_text(request)}, status_code=429)
+    if await run_in_threadpool(auth.locked_out, _address(request)):
+        return JSONResponse({"error": await run_in_threadpool(_lockout_text, request)}, status_code=429)
     body = await request.json()
     rp_id, origin = passkeys.relying_party(request.url)
     try:
-        user_id = passkeys.authenticate(body.get("token", ""), body.get("credential") or {}, rp_id, origin)
+        user_id = await run_in_threadpool(passkeys.authenticate, body.get("token", ""),
+                                          body.get("credential") or {}, rp_id, origin)
     except passkeys.PasskeyError as exc:
-        auth.record_failure(_address(request))
-        audit(request, "login_failed", "", "Passkey")
+        await run_in_threadpool(auth.record_failure, _address(request))
+        await run_in_threadpool(audit, request, "login_failed", "", "Passkey")
         return _json_error(str(exc), 401)
-    auth.record_success(_address(request))
-    user = auth.get_user(user_id) or {}
-    audit(request, "login", user.get("name", ""), "Passkey")
+    await run_in_threadpool(auth.record_success, _address(request))
+    user = await run_in_threadpool(auth.get_user, user_id) or {}
+    await run_in_threadpool(audit, request, "login", user.get("name", ""), "Passkey")
     target = _local_target(str(body.get("next") or "/"))
-    return _start_session(request, user_id, target, JSONResponse({"redirect": target}))
+    return await run_in_threadpool(_start_session, request, user_id, target, JSONResponse({"redirect": target}))
 
 
 @router.post("/account/passkeys/options")
@@ -142,11 +144,11 @@ async def passkey_register(request: Request):
     body = await request.json()
     rp_id, origin = passkeys.relying_party(request.url)
     try:
-        name = passkeys.register(user, body.get("token", ""), body.get("credential") or {}, body.get("name", ""),
-                                 rp_id, origin)
+        name = await run_in_threadpool(passkeys.register, user, body.get("token", ""),
+                                       body.get("credential") or {}, body.get("name", ""), rp_id, origin)
     except passkeys.PasskeyError as exc:
         return _json_error(str(exc))
-    audit(request, "passkey_added", user["name"], name)
+    await run_in_threadpool(audit, request, "passkey_added", user["name"], name)
     return JSONResponse({"redirect": "/account?passkey=1#passkeys"})
 
 

@@ -15,6 +15,7 @@ readers in gcode_file and gcode_preview take into account.
 """
 from __future__ import annotations
 
+import io
 import struct
 import zlib
 from dataclasses import dataclass, field
@@ -91,7 +92,9 @@ def _unpack(raw: bytes, comp: int, usize: int) -> bytes:
         except zlib.error:
             return _inflate(raw, -15, usize)
     if comp in (2, 3):
-        out = heatshrink2.decompress(raw, window_sz2=11 if comp == 2 else 12, lookahead_sz2=4)
+        with heatshrink2.HeatshrinkFile(io.BytesIO(raw), mode="rb",
+                                        window_sz2=11 if comp == 2 else 12, lookahead_sz2=4) as fh:
+            out = fh.read(usize + 1)
         if len(out) > usize:
             raise ValueError("Block entpackt größer als angegeben")
         return out
