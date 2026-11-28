@@ -16,6 +16,7 @@ import json
 import logging
 import os
 import re
+import threading
 import time
 from pathlib import Path
 
@@ -34,6 +35,16 @@ TRAYS_PER_UNIT = 4
 HT_UNIT_BASE = 128     # AMS HT units report ids 128-135 and use flat slots 16-23
 HT_SLOT_BASE = 16
 REPLY_WAIT = 10        # seconds to wait for the printer to accept or refuse the start command
+_send_locks: dict[str, threading.Lock] = {}
+_send_locks_guard = threading.Lock()
+
+
+def _printer_lock(printer_id: str) -> threading.Lock:
+    with _send_locks_guard:
+        lock = _send_locks.get(printer_id)
+        if lock is None:
+            lock = _send_locks[printer_id] = threading.Lock()
+        return lock
 
 
 def env_setting() -> bool | None:
@@ -244,35 +255,43 @@ def send(printer: dict, fid: int, plate: int, mapping: dict[int, int], *, bed_le
     watcher = _watcher(printer["id"])
     if watcher is None:
         raise UserError("Keine Verbindung zum Drucker. Ist der Druckverlauf in den Einstellungen eingeschaltet?")
-    if not is_idle(watcher.tracker.state):
+    lock = _printer_lock(printer["id"])
+    if not lock.acquire(blocking=False):
         raise UserError("Der Drucker ist gerade beschäftigt.")
-
-    path = (store.LIBRARY_DIR / file_row["path"]).resolve()
-    if not path.is_relative_to(store.LIBRARY_DIR.resolve()) or not path.exists():
-        raise UserError("Diese Platte ist nicht gesliced oder die Datei fehlt.")
-    name = remote_name(file_row["path"])
-    ftp = (connect or printer_import._connect)(printer)
     try:
-        with path.open("rb") as fh:
-            ftp.storbinary(f"STOR /{name}", fh, blocksize=256 * 1024)
-    except Exception as exc:  # noqa: BLE001
-        log.warning("%s: Upload von %s fehlgeschlagen: %s", printer["name"], name, exc)
-        raise UserError("Die Datei ließ sich nicht auf den Drucker laden.") from exc
-    finally:
-        try:
-            ftp.quit()
-        except Exception:  # noqa: BLE001
-            ftp.close()
+        if not is_idle(watcher.tracker.state):
+            raise UserError("Der Drucker ist gerade beschäftigt.")
 
-    payload = command(printer["id"], name, plate, {s: mapping[s] for s in used},
-                      bed_leveling=bed_leveling, timelapse=timelapse)
-    seq = payload["print"]["sequence_id"]
-    replies = getattr(watcher, "replies", {})
-    replies.pop(seq, None)
-    info = watcher.client.publish(f"device/{printer['id']}/request", json.dumps(payload))
-    if getattr(info, "rc", 0) != 0:
-        raise UserError("Der Startbefehl ließ sich nicht an den Drucker senden.")
-    _check_reply(printer, replies, seq)
-    log.info("%s: Druck von %s, Platte %d gestartet", printer["name"], name, plate)
-    return name
+        path = (store.LIBRARY_DIR / file_row["path"]).resolve()
+        if not path.is_relative_to(store.LIBRARY_DIR.resolve()) or not path.exists():
+            raise UserError("Diese Platte ist nicht gesliced oder die Datei fehlt.")
+        name = remote_name(file_row["path"])
+        ftp = None
+        try:
+            ftp = (connect or printer_import._connect)(printer)
+            with path.open("rb") as fh:
+                ftp.storbinary(f"STOR /{name}", fh, blocksize=256 * 1024)
+        except Exception as exc:  # noqa: BLE001
+            log.warning("%s: Upload von %s fehlgeschlagen: %s", printer["name"], name, exc)
+            raise UserError("Die Datei ließ sich nicht auf den Drucker laden.") from exc
+        finally:
+            if ftp is not None:
+                try:
+                    ftp.quit()
+                except Exception:  # noqa: BLE001
+                    ftp.close()
+
+        payload = command(printer["id"], name, plate, {s: mapping[s] for s in used},
+                          bed_leveling=bed_leveling, timelapse=timelapse)
+        seq = payload["print"]["sequence_id"]
+        replies = getattr(watcher, "replies", {})
+        replies.pop(seq, None)
+        info = watcher.client.publish(f"device/{printer['id']}/request", json.dumps(payload))
+        if getattr(info, "rc", 0) != 0:
+            raise UserError("Der Startbefehl ließ sich nicht an den Drucker senden.")
+        _check_reply(printer, replies, seq)
+        log.info("%s: Druck von %s, Platte %d gestartet", printer["name"], name, plate)
+        return name
+    finally:
+        lock.release()
 

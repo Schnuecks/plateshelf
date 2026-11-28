@@ -545,6 +545,7 @@
  "Unbekannter Status": "Estado desconocido",
  "Unbekanntes Gerät": "Dispositivo desconocido",
  "Unbekanntes Projekt": "Proyecto desconocido",
+ "Ungültige Quell-URL (nur http:// oder https:// erlaubt)": "URL de origen no válida (solo se permite http:// o https://)",
  "Unterseite": "Superficie inferior",
  "Verbinde dein Konto mit {name}, um dich auch dort anzumelden. Du meldest dich dafür einmal bei {name} an.": "Vincula tu cuenta con {name} para iniciar sesión también allí. Para ello inicias sesión una vez en {name}.",
  "Verbunden. Du kannst dich ab jetzt über {name} anmelden.": "Vinculada. A partir de ahora puedes iniciar sesión con {name}.",

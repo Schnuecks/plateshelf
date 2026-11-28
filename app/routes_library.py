@@ -13,7 +13,7 @@ import time
 import uuid
 import zipfile
 from pathlib import Path
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urlsplit
 
 from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
 from fastapi.concurrency import run_in_threadpool
@@ -357,16 +357,27 @@ def history_note(job_id: int, note: str = Form(""), rating: str = Form(""), next
     return RedirectResponse(target + ("#history" if target.startswith("/p/") else ""), status_code=303)
 
 
+def _safe_url(value: str) -> str:
+    url = value.strip()
+    if not url:
+        return ""
+    parts = urlsplit(url)
+    if parts.scheme.lower() not in ("http", "https") or not parts.netloc:
+        raise HTTPException(400, _("Ungültige Quell-URL (nur http:// oder https:// erlaubt)"))
+    return url
+
+
 @router.post("/p/{pid}")
 def update_project(pid: int, name: str = Form(...), notes: str = Form(""), tags: str = Form(""),
                    source_url: str = Form(""), status: str = Form("")):
     if status not in STATUSES:
         raise HTTPException(400, _("Unbekannter Status"))
+    clean_url = _safe_url(source_url)
     tags = _merge_tags(tags)
     with store.connect() as con:
         con.execute(
             "UPDATE projects SET name=?, notes=?, tags=?, source_url=?, status=?, updated=? WHERE id=?",
-            (name.strip() or _("Ohne Namen"), notes, tags, source_url.strip(), status, time.time(), pid),
+            (name.strip() or _("Ohne Namen"), notes, tags, clean_url, status, time.time(), pid),
         )
     return RedirectResponse(f"/p/{pid}?saved=1", status_code=303)
 

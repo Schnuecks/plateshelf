@@ -11,7 +11,7 @@
   <section class="settings-section">
     <h2>{{ _('Passwort ändern') }}</h2>
     {% if not password_login %}
-    <p class="hint">{{ _('Die Anmeldung mit Passwort ist abgeschaltet ({env}); du meldest dich mit Passkey oder {name} an.', env='<code>PASSWORD_LOGIN=off</code>', name=oidc_name())|safe }}</p>
+    <p class="hint">{{ _('Die Anmeldung mit Passwort ist abgeschaltet ({env}); du meldest dich mit Passkey oder {name} an.', env='<code>PASSWORD_LOGIN=off</code>', name=oidc_name()|e)|safe }}</p>
     {% elif not has_password %}
     <p class="hint">{{ _('Du meldest dich über {name} an; dein Passwort änderst du dort.', name=oidc_name()) }}</p>
     {% else %}

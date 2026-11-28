@@ -583,6 +583,9 @@ class PrusaLinkSource:
 
     def _get(self, path: str):
         url = urllib.parse.urljoin(self.base + "/", path.lstrip("/"))
+        base_parts, url_parts = urllib.parse.urlsplit(self.base), urllib.parse.urlsplit(url)
+        if (url_parts.scheme.lower(), url_parts.netloc.lower()) != (base_parts.scheme.lower(), base_parts.netloc.lower()):
+            raise OSError(f"Download-Ziel liegt außerhalb des Druckers: {url}")
         request = urllib.request.Request(url, headers={"X-Api-Key": self.secret, "Accept": "application/json"})
         try:
             return self.opener.open(request, timeout=TIMEOUT)
@@ -870,9 +873,9 @@ def sync_all() -> None:
         return
     state["running"] = True
     changed = False
-    if dedupe_cache_imports():
-        store.scan()
     try:
+        if dedupe_cache_imports():
+            store.scan()
         printers = load_printers()
         for serial in set(state["printers"]) - {p["id"] for p in printers}:
             state["printers"].pop(serial, None)

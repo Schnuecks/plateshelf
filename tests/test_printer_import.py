@@ -744,3 +744,31 @@ def test_changed_file_with_prints_is_kept_as_a_version(lib, sample, tmp_path, mo
         strip = client.get(f"/p/{pid}").text
     strip = strip[strip.index('class="plate-strip"'):strip.index("</ol>")]
     assert strip.count("strip-version") == 2 and "#FFFFFF" in strip and "#000000" in strip
+
+
+def test_sync_all_releases_lock_if_dedupe_fails(lib, monkeypatch):
+    def boom():
+        raise RuntimeError("db error")
+
+    monkeypatch.setattr(pi, "dedupe_cache_imports", boom)
+    with pytest.raises(RuntimeError, match="db error"):
+        pi.sync_all()
+    assert not pi.state["running"]
+    assert pi._lock.acquire(blocking=False)
+    pi._lock.release()
+
+
+def test_prusalink_rejects_cross_origin_download():
+    called = []
+
+    class DummyOpener:
+        def open(self, req, timeout=None):
+            called.append(req.full_url)
+            raise AssertionError("opener must not be called for foreign origins")
+
+    src = pi.PrusaLinkSource({"ip": "192.0.2.22", "code": "secret"}, opener=DummyOpener())
+    with pytest.raises(OSError, match="außerhalb des Druckers"):
+        src._get("http://evil.example/steal")
+    with pytest.raises(OSError, match="außerhalb des Druckers"):
+        src._get("https://192.0.2.22/different-scheme")
+    assert called == []

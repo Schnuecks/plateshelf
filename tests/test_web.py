@@ -320,3 +320,21 @@ def test_settings_explain_sections_not_single_fields(client):
     page = client.get("/settings").text
     for label in re.findall(r"<label\b.*?</label>", page, re.S):
         assert 'class="hint"' not in label, label
+
+
+def test_source_url_rejects_non_http_schemes(client, lib, sample):
+    sample(lib / "Quelle.gcode.3mf", [{"idx": 1, "sec": 60, "layers": 2, "fil": [(1, "#FF0000FF", 1.0)]}])
+    store.scan(wait=True)
+    with store.connect() as con:
+        pid = con.execute("SELECT id FROM projects").fetchone()[0]
+    for bad in ("javascript:alert(1)", "data:text/html,hi", "ftp://example.com/x", "http://"):
+        r = client.post(f"/p/{pid}", data={"name": "Quelle", "source_url": bad}, follow_redirects=False)
+        assert r.status_code == 400, bad
+    r = client.post(f"/p/{pid}", data={"name": "Quelle", "source_url": "https://makerworld.com/en/models/1"},
+                    follow_redirects=False)
+    assert r.status_code == 303
+    assert 'href="https://makerworld.com/en/models/1"' in client.get(f"/p/{pid}").text
+    # Defense in depth: even a legacy javascript: value in the database is not rendered as a link
+    with store.connect() as con:
+        con.execute("UPDATE projects SET source_url = 'javascript:alert(1)' WHERE id = ?", (pid,))
+    assert 'href="javascript:' not in client.get(f"/p/{pid}").text

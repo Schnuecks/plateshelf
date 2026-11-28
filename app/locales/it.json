@@ -545,6 +545,7 @@
  "Unbekannter Status": "Stato sconosciuto",
  "Unbekanntes Gerät": "Dispositivo sconosciuto",
  "Unbekanntes Projekt": "Progetto sconosciuto",
+ "Ungültige Quell-URL (nur http:// oder https:// erlaubt)": "URL di origine non valido (sono consentiti solo http:// o https://)",
  "Unterseite": "Superficie inferiore",
  "Verbinde dein Konto mit {name}, um dich auch dort anzumelden. Du meldest dich dafür einmal bei {name} an.": "Collega il tuo account a {name} per accedere anche da lì. Per farlo accedi una volta a {name}.",
  "Verbunden. Du kannst dich ab jetzt über {name} anmelden.": "Collegato. D’ora in poi puoi accedere con {name}.",

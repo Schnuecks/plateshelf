@@ -109,9 +109,9 @@ beidem vorsichtig um:
 
 - **Dateien:** Größengrenzen für jeden Teil einer `.3mf`-, `.gcode`- oder `.bgcode`-Datei (keine
   ZIP-Bomben), sichere Dateinamen, eigene Fotos werden neu kodiert und ohne Metadaten gespeichert.
-- **Drucker:** Der Import listet und lädt nur Dateien – PlateShelf startet nie einen Druck und
-  schickt keine Befehle an einen Drucker. Mit gesetztem `SECRET_KEY` werden die Zugangsdaten der
-  Drucker verschlüsselt gespeichert.
+- **Drucker:** Der Import listet und lädt nur Dateien; das Starten von Drucken ist
+  standardmäßig aus und muss ausdrücklich eingeschaltet werden. Mit gesetztem `SECRET_KEY`
+  werden die Zugangsdaten der Drucker verschlüsselt gespeichert.
 - **Anmeldung:** Begrenzung fehlgeschlagener Anmeldungen je Adresse und je Benutzer, Passkeys,
   Single Sign-on, das nie ein bestehendes Konto über seinen Namen übernimmt, eine strikte
   Content-Security-Policy ohne Inline-Code und ein Container ohne Root.
