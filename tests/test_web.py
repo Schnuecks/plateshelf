@@ -338,3 +338,11 @@ def test_source_url_rejects_non_http_schemes(client, lib, sample):
     with store.connect() as con:
         con.execute("UPDATE projects SET source_url = 'javascript:alert(1)' WHERE id = ?", (pid,))
     assert 'href="javascript:' not in client.get(f"/p/{pid}").text
+
+
+def test_move_file_rejects_invalid_target(client, lib, sample):
+    sample(lib / "Teil.gcode.3mf", [{"idx": 1, "sec": 60, "layers": 2, "fil": [(1, "#FF0000FF", 1.0)]}])
+    store.scan(wait=True)
+    with store.connect() as con:
+        fid = con.execute("SELECT id FROM files").fetchone()[0]
+    assert client.post(f"/f/{fid}/move", data={"target": "not-an-id"}, follow_redirects=False).status_code == 400

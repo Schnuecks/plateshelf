@@ -513,6 +513,29 @@ def test_diagnostics_download(ready, monkeypatch, caplog):
     assert printer["last answers"]["files on the printer"]["data"] == [{"name": "Benchy.gcode.3mf", "size": 12}]
 
 
+def test_diagnostics_masks_ipv6_and_preserves_timestamps_and_short_names():
+    from app import diagnostics
+    masked = diagnostics.mask("2026-11-28 19:10:54 error from fe80::1 and 2001:db8::42 and https://[::1]:8000/x")
+    assert "2026-11-28 19:10:54" in masked
+    assert "fe80::1" not in masked and "2001:db8::42" not in masked and "https://<host>:8000/x" in masked
+    hide = diagnostics._hider([{"name": "A1", "id": "SER12345", "ip": "192.0.2.5", "code": "secret12"}])
+    # Short printer name "A1" is masked as a word, not inside hex strings or other tokens
+    assert hide("A1 failed with 0xA1B2") == "printer 1 failed with 0xA1B2"
+
+
+def test_resolve_escapes_like_wildcards_and_bambu_handles_bad_print_error(ready):
+    with store.connect() as con:
+        con.execute("INSERT INTO printer_files (printer, remote_name, size, remote_date, local_path, printer_name, "
+                    "imported) VALUES ('SER1', 'cache/abXcd.gcode.3mf', 1, 'x', 'From printer/P2S/abXcd.gcode.3mf', 'P2S', 1)")
+        assert ph._resolve_import(con, "SER1", "ab_cd.gcode.3mf") is None
+
+    t = ph.BambuTracker(BAMBU)
+    t.update({"print": {"gcode_state": "RUNNING", "gcode_file": "a.gcode.3mf", "task_id": "99"}})
+    t.update({"print": {"gcode_state": "FAILED", "print_error": "0xBAD"}})
+    assert t.job_key is None
+    assert jobs()[0]["status"] == "failed"
+
+
 # --- Statistics and overview in batches (0.7.9) ---------------------------------
 
 def test_statistics(ready, sample, monkeypatch):

@@ -94,6 +94,14 @@ def _json_error(message: str, status_code: int = 400) -> JSONResponse:
     return JSONResponse({"error": _(message)}, status_code=status_code)
 
 
+async def _json_body(request: Request) -> dict | None:
+    try:
+        body = await request.json()
+    except ValueError:
+        return None
+    return body if isinstance(body, dict) else None
+
+
 @router.post("/login/passkey/options")
 def passkey_login_options(request: Request):
     if not auth.enabled():
@@ -108,7 +116,9 @@ async def passkey_login(request: Request):
         return _json_error(passkeys.EXPIRED)
     if await run_in_threadpool(auth.locked_out, _address(request)):
         return JSONResponse({"error": await run_in_threadpool(_lockout_text, request)}, status_code=429)
-    body = await request.json()
+    body = await _json_body(request)
+    if body is None:
+        return _json_error(passkeys.FAILED)
     rp_id, origin = passkeys.relying_party(request.url)
     try:
         user_id = await run_in_threadpool(passkeys.authenticate, body.get("token", ""),
@@ -141,7 +151,9 @@ async def passkey_register(request: Request):
     user = current_user(request)
     if not user or user["id"] is None:
         return _json_error(passkeys.EXPIRED, 403)
-    body = await request.json()
+    body = await _json_body(request)
+    if body is None:
+        return _json_error(passkeys.FAILED)
     rp_id, origin = passkeys.relying_party(request.url)
     try:
         name = await run_in_threadpool(passkeys.register, user, body.get("token", ""),

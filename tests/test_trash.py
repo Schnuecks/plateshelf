@@ -144,3 +144,25 @@ def test_trash_pages_undo_and_purge(client, lib, sample):
     assert r.headers["location"] == "/trash?purged=1"
     assert not list((lib / ".trash").iterdir())
     assert client.post("/trash/999/restore").status_code == 404
+
+
+def test_purge_all_ignores_concurrent_removal(lib, sample, monkeypatch):
+    sample(lib / "A.gcode.3mf", [{"idx": 1, "sec": 60, "layers": 2, "fil": [(1, "#FF0000FF", 1.0)]}])
+    sample(lib / "B.gcode.3mf", [{"idx": 1, "sec": 60, "layers": 2, "fil": [(1, "#FF0000FF", 1.0)]}])
+    store.scan(wait=True)
+    with store.connect() as con:
+        for (fid,) in con.execute("SELECT id FROM files").fetchall():
+            trash.delete(con, [fid], "datei")
+    orig_purge = trash.purge
+    first = [True]
+
+    def flaky_purge(entry_id):
+        if first[0]:
+            first[0] = False
+            orig_purge(entry_id)  # pretend another worker already deleted it
+            raise LookupError("already gone")
+        orig_purge(entry_id)
+
+    monkeypatch.setattr(trash, "purge", flaky_purge)
+    assert trash.purge_all() == 1
+    assert trash.entries() == []

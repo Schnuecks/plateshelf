@@ -280,3 +280,13 @@ def test_button_only_on_listed_hosts(client, provider, monkeypatch):
     r = client.get("/login/oidc", headers=inside, follow_redirects=False)
     assert r.headers["location"].startswith(ISSUER + "/authorize?")
     assert "redirect_uri=http%3A%2F%2Fplateshelf.home.lan%2Flogin%2Foidc%2Fcallback" in r.headers["location"]
+
+
+def test_jwks_rotation_with_same_kid_refreshes_keys(provider):
+    now = int(time.time())
+    claims = lambda nonce: {"iss": ISSUER, "aud": "plateshelf", "sub": "u1", "iat": now, "exp": now + 300, "nonce": nonce}  # noqa: E731
+    # Prime JWKS cache with the initial EC key
+    assert oidc.verify_id_token(provider.sign(claims("n1"), alg="ES256"), "n1")["sub"] == "u1"
+    # Rotate the EC key while keeping the same kid: verify_id_token refreshes JWKS and succeeds
+    provider.ec = ec.generate_private_key(ec.SECP256R1())
+    assert oidc.verify_id_token(provider.sign(claims("n2"), alg="ES256"), "n2")["nonce"] == "n2"
