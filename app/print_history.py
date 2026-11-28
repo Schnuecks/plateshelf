@@ -125,8 +125,10 @@ def _resolve_import(con, printer_id: str, remote_name: str | None, plate: int | 
                           (printer_id, remote_name)).fetchone()
         if not row:
             base = remote_name.rsplit("/", 1)[-1]
+            escaped = base.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
             row = con.execute("SELECT local_path FROM printer_files WHERE printer = ? AND (remote_name = ? OR "
-                              "remote_name LIKE ?) ORDER BY imported DESC", (printer_id, base, "%/" + base)).fetchone()
+                              "remote_name LIKE ? ESCAPE '\\') ORDER BY imported DESC",
+                              (printer_id, base, "%/" + escaped)).fetchone()
         if row and row["local_path"]:
             return row["local_path"]
     if plate is None or not printer_name:
@@ -753,7 +755,11 @@ class BambuTracker:
             if gstate == "FINISH":
                 status = "completed"
             else:
-                status = "cancelled" if int(self.state.get("print_error") or 0) in BAMBU_CANCELLED else "failed"
+                try:
+                    err = int(self.state.get("print_error") or 0)
+                except (TypeError, ValueError):
+                    err = -1
+                status = "cancelled" if err in BAMBU_CANCELLED else "failed"
             record(self.printer, key, status, progress=self.state.get("mc_percent"))
             self.job_key = None
             self.filaments = None
@@ -795,6 +801,8 @@ class BambuWatcher:
             captures.remember(self.printer["id"], "mqtt report", payload, merge=True)
             report = payload.get("print")
             if isinstance(report, dict) and report.get("result") is not None and report.get("sequence_id"):
+                if len(self.replies) >= 50:
+                    self.replies.pop(next(iter(self.replies)))
                 self.replies[str(report["sequence_id"])] = report
             self.tracker.update(payload)
         except Exception:  # noqa: BLE001

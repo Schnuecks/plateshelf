@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import html
 import json
+import math
 import re
 import zipfile
 import xml.etree.ElementTree as ET
@@ -187,9 +188,10 @@ def _to_float(value) -> float | None:
     if value is None:
         return None
     try:
-        return float(str(value).strip().rstrip("%").replace(",", "."))
+        num = float(str(value).strip().rstrip("%").replace(",", "."))
     except ValueError:
         return None
+    return num if math.isfinite(num) else None
 
 
 def _first(value):

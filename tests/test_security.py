@@ -176,3 +176,12 @@ def test_password_login_off_needs_another_way_in(client, monkeypatch):
     assert login(client).status_code == 403
     basic = base64.b64encode(b"andreas:andreas-pass-123").decode()
     assert client.get("/api/stats", headers={"Authorization": f"Basic {basic}"}).status_code == 401
+
+
+def test_passkey_endpoints_reject_malformed_json(client):
+    assert client.post("/login/passkey", content=b"{bad", headers={"Content-Type": "application/json"}).status_code == 400
+    assert client.post("/login/passkey", json=["not", "a", "dict"]).status_code == 400
+    login(client)
+    assert client.post("/account/passkeys", content=b"not-json",
+                       headers={"Content-Type": "application/json"}).status_code == 400
+    assert client.post("/account/passkeys", json=123).status_code == 400

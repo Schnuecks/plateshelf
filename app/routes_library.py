@@ -455,7 +455,10 @@ def move_file(fid: int, target: str = Form(...), new_name: str = Form("")):
                 (f"manual:{now}", name, now, now),
             ).lastrowid
         else:
-            target_id = int(target)
+            try:
+                target_id = int(target)
+            except ValueError:
+                raise HTTPException(400, _("Zielprojekt nicht gefunden")) from None
             if not con.execute("SELECT 1 FROM projects WHERE id = ?", (target_id,)).fetchone():
                 raise HTTPException(404, _("Zielprojekt nicht gefunden"))
         con.execute("UPDATE files SET project_id = ?, pinned = 1 WHERE id = ?", (target_id, fid))
