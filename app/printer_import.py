@@ -38,6 +38,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+import uuid
 from pathlib import Path
 
 from . import captures, crypto, store
@@ -775,7 +776,7 @@ def sync_printer(printer: dict, connect=None) -> dict:
                     _keep_printer_date(store.LIBRARY_DIR / prev["local_path"], f["date"])
                 continue  # already fetched (or deliberately deleted): do nothing
             target_dir.mkdir(parents=True, exist_ok=True)
-            tmp = target_dir / f".{_local_name(f['name'])}.part"
+            tmp = target_dir / f".{_local_name(f['name'])}-{uuid.uuid4().hex[:8]}.part"
             same = None
             try:
                 with open(tmp, "wb") as fh:

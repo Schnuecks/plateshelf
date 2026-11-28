@@ -109,3 +109,11 @@ def test_automatic_backups_in_settings(client, lib, sample):
     r = client.post(f"/settings/backup/file/{b['name']}/restore", follow_redirects=False)
     assert r.status_code == 303 and project_names() == ["Teil"]
     assert client.get("/settings/backup/restore", follow_redirects=False).headers["location"] == "/settings#backup"
+
+
+def test_restore_upload_enforces_size_limit(client, monkeypatch):
+    from app import routes_settings
+    monkeypatch.setattr(routes_settings, "MAX_BACKUP_MB", 1)
+    r = client.post("/settings/backup/restore",
+                    files={"file": ("gross.sqlite", b"x" * (1024 * 1024 + 10))})
+    assert r.status_code == 400 and "größer als 1 MB" in r.text

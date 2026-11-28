@@ -225,7 +225,6 @@ def connect() -> sqlite3.Connection:
     con = sqlite3.connect(DB_PATH, timeout=30)
     con.row_factory = sqlite3.Row
     con.execute("PRAGMA foreign_keys = ON")
-    con.execute("PRAGMA journal_mode = WAL")
     return con
 
 
@@ -322,6 +321,7 @@ def init_db() -> None:
     """Create the database or bring it up to date (PRAGMA user_version)."""
     global _force_next_scan
     with connect() as con:
+        con.execute("PRAGMA journal_mode = WAL")
         version = con.execute("PRAGMA user_version").fetchone()[0]
         existed = con.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'projects'").fetchone()
         con.executescript(SCHEMA)

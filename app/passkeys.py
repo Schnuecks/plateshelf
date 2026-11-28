@@ -37,6 +37,7 @@ from . import store
 RP_NAME = "PlateShelf"
 CHALLENGE_SECONDS = 300
 MAX_PER_USER = 20
+MAX_CHALLENGES = 1000
 
 # Messages (German text = translation key)
 FAILED = "Der Passkey konnte nicht geprüft werden. Bitte erneut versuchen."
@@ -90,6 +91,9 @@ def _store_challenge(challenge: bytes, purpose: str, user_id: int | None) -> str
     with _lock:
         for key in [k for k, v in _challenges.items() if v["expires"] < now]:
             del _challenges[key]
+        if len(_challenges) >= MAX_CHALLENGES:
+            for key in sorted(_challenges, key=lambda k: _challenges[k]["expires"])[:len(_challenges) - MAX_CHALLENGES + 1]:
+                del _challenges[key]
         _challenges[token] = {"challenge": challenge, "purpose": purpose, "user_id": user_id,
                               "expires": now + CHALLENGE_SECONDS}
     return token
