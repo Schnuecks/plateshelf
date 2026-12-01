@@ -94,6 +94,15 @@ def _json_error(message: str, status_code: int = 400) -> JSONResponse:
     return JSONResponse({"error": _(message)}, status_code=status_code)
 
 
+def _passkey_error(exc: passkeys.PasskeyError, status_code: int = 400) -> JSONResponse:
+    """Map PasskeyError strictly to one of the fixed message constants."""
+    msg = str(exc)
+    for known in passkeys.MESSAGES:
+        if msg == known:
+            return _json_error(known, status_code)
+    return _json_error(passkeys.FAILED, status_code)
+
+
 async def _json_body(request: Request) -> dict | None:
     try:
         body = await request.json()
@@ -126,7 +135,7 @@ async def passkey_login(request: Request):
     except passkeys.PasskeyError as exc:
         await run_in_threadpool(auth.record_failure, _address(request))
         await run_in_threadpool(audit, request, "login_failed", "", "Passkey")
-        return _json_error(str(exc), 401)
+        return _passkey_error(exc, 401)
     await run_in_threadpool(auth.record_success, _address(request))
     user = await run_in_threadpool(auth.get_user, user_id) or {}
     await run_in_threadpool(audit, request, "login", user.get("name", ""), "Passkey")
@@ -143,7 +152,7 @@ def passkey_register_options(request: Request):
     try:
         return JSONResponse(passkeys.registration_options(user, rp_id))
     except passkeys.PasskeyError as exc:
-        return _json_error(str(exc))
+        return _passkey_error(exc)
 
 
 @router.post("/account/passkeys")
@@ -159,7 +168,7 @@ async def passkey_register(request: Request):
         name = await run_in_threadpool(passkeys.register, user, body.get("token", ""),
                                        body.get("credential") or {}, body.get("name", ""), rp_id, origin)
     except passkeys.PasskeyError as exc:
-        return _json_error(str(exc))
+        return _passkey_error(exc)
     await run_in_threadpool(audit, request, "passkey_added", user["name"], name)
     return JSONResponse({"redirect": "/account?passkey=1#passkeys"})
 

@@ -185,3 +185,13 @@ def test_passkey_endpoints_reject_malformed_json(client):
     assert client.post("/account/passkeys", content=b"not-json",
                        headers={"Content-Type": "application/json"}).status_code == 400
     assert client.post("/account/passkeys", json=123).status_code == 400
+
+
+def test_passkey_error_only_returns_known_messages(client, monkeypatch):
+    def boom(*_args, **_kwargs):
+        raise passkeys.PasskeyError("internal traceback detail")
+
+    monkeypatch.setattr(passkeys, "authenticate", boom)
+    r = client.post("/login/passkey", json={"token": "x", "credential": {}})
+    assert r.status_code == 401
+    assert r.json() == {"error": passkeys.FAILED}
