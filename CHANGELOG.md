@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.7.3
+
+- **Security updates in the image:** the image now ships OpenSSL 3.5.10 from the Debian security updates. This fixes two vulnerabilities (CVE-2026-107494, CVE-2026-124709) that the weekly image scan reported.
+- **Small fixes:** passkey errors are shown only as known, fixed messages.
+- Updated dependencies: FastAPI 0.165.0, uvicorn 0.55.0, httpx2 2.16.2, python-multipart 0.0.34.
+
 ## 1.7.2
 
 - **Statistics for multi-plate files:** completed prints of a single plate from a multi-plate `.gcode.3mf` now count only that plate's filament weight, cost and duration instead of all plates in the file, and use the actual AMS filament when reported.
