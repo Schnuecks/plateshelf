@@ -2,9 +2,10 @@
 # Copyright (C) 2026 Schnuecks
 """Fetches sliced prints directly from the printers.
 
-Bambu Lab: via FTPS from the SD card. Also works without LAN-only mode,
-as long as the printer allows file access with the access code (port 990,
-user "bblp", implicit TLS).
+Bambu Lab: via FTPS from the SD card (port 990, user "bblp", implicit TLS) and,
+when the printer firmware allows it (e.g. X2D), also from internal storage via
+the local file service on port 6000. Also works without LAN-only mode, as long
+as the printer allows file access with the access code.
 
 Klipper (Moonraker): via HTTP from the printer's G-code folder, e.g. on
 Creality K1/K2, Sovol SV08, Qidi, Elegoo Neptune 4 or Voron. An API key
@@ -41,7 +42,7 @@ import urllib.request
 import uuid
 from pathlib import Path
 
-from . import captures, crypto, store
+from . import bambu_local, captures, crypto, store
 from .gcode_file import is_gcode
 from .i18n import UserError
 from .parser import parse_3mf
@@ -458,7 +459,11 @@ def _plate_file_name(remote: str, downloaded: Path) -> str:
     when a different plate is printed. With the plate number in the name, every
     printed plate is kept as a separate file.
     """
-    base = _local_name(remote.removeprefix(FtpSource.CACHE + "/"))
+    for prefix in (FtpSource.CACHE + "/", BambuSource.INTERNAL + "/"):
+        if remote.startswith(prefix):
+            remote = remote[len(prefix):]
+            break
+    base = _local_name(remote)
     if is_gcode(base):
         return base  # plain G-code has only one plate
     try:
@@ -516,6 +521,91 @@ class FtpSource:
             self.ftp.quit()
         except Exception:  # noqa: BLE001
             self.ftp.close()
+
+
+def _connect_bambu_local(printer: dict) -> bambu_local.BambuLocalClient:
+    return bambu_local.BambuLocalClient(printer["ip"], printer["code"], timeout=TIMEOUT).connect()
+
+
+class BambuSource:
+    """File list and download for Bambu Lab printers.
+
+    Combines FTPS (port 990, SD/USB storage) with the local port 6000 service
+    when the printer advertises ``allow_internal_model_download: true``.
+    """
+
+    INTERNAL = "internal"
+
+    def __init__(self, printer: dict, *, ftp_connect=None, local_connect=None):
+        self.printer = printer
+        self.ftp_source: FtpSource | None = None
+        self.local: bambu_local.BambuLocalClient | None = None
+        self._internal_paths: dict[str, str] = {}
+
+        ftp_connect = ftp_connect or _connect
+        ftp_err: Exception | None = None
+        try:
+            ftp = ftp_connect(printer)
+            self.ftp_source = ftp if hasattr(ftp, "list") else FtpSource(ftp)
+        except ftplib.error_perm:
+            raise  # wrong access code: same code is used for port 6000
+        except TimeoutError:
+            raise  # printer unreachable / switched off
+        except (OSError, ftplib.Error) as exc:
+            ftp_err = exc
+
+        local_connect = local_connect or _connect_bambu_local
+        client = None
+        try:
+            client = local_connect(printer)
+            ability = client.media_ability()
+            captures.remember(printer["id"], "port 6000 ability", ability)
+            if ability.get("allow_internal_model_download") is True:
+                self.local = client
+                client = None
+        except Exception as exc:  # noqa: BLE001
+            log.debug("%s: interner Speicher (Port 6000) nicht verfügbar: %s", printer["name"], exc)
+        finally:
+            if client is not None:
+                client.close()
+
+        if self.ftp_source is None and self.local is None:
+            raise ftp_err or OSError("keine Verbindung zum Drucker möglich")
+
+    def list(self) -> list[dict]:
+        files: list[dict] = []
+        if self.ftp_source is not None:
+            files.extend(self.ftp_source.list())
+        if self.local is not None:
+            try:
+                internal = self.local.list_internal_models()
+            except OSError as exc:
+                if self.ftp_source is not None:
+                    log.warning("%s: interner Speicher konnte nicht abgefragt werden: %s", self.printer["name"], exc)
+                else:
+                    raise
+            else:
+                for entry in internal:
+                    remote_name = f"{self.INTERNAL}/{entry['name']}"
+                    self._internal_paths[remote_name] = entry["path"]
+                    files.append({"name": remote_name, "size": entry["size"], "date": entry["date"]})
+        return files
+
+    def fetch(self, name: str, fh) -> None:
+        if name in self._internal_paths and self.local is not None:
+            self.local.download(self._internal_paths[name], fh)
+            return
+        if self.ftp_source is None:
+            raise OSError(f"unbekannte Datei: {name}")
+        self.ftp_source.fetch(name, fh)
+
+    def close(self) -> None:
+        try:
+            if self.ftp_source is not None:
+                self.ftp_source.close()
+        finally:
+            if self.local is not None:
+                self.local.close()
 
 
 _MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
@@ -684,7 +774,8 @@ class OctoPrintSource:
         pass
 
 
-SOURCES = {"moonraker": MoonrakerSource, "prusalink": PrusaLinkSource, "octoprint": OctoPrintSource}
+SOURCES = {"bambu": BambuSource, "moonraker": MoonrakerSource, "prusalink": PrusaLinkSource,
+           "octoprint": OctoPrintSource}
 
 
 MAX_PRINTER_FILE = 4 * 1024 ** 3  # when the printer lists no size
@@ -784,8 +875,8 @@ def sync_printer(printer: dict, connect=None) -> dict:
                 # Some printers (Prusa MINI) list no size: then the source checks it itself
                 if f["size"] and tmp.stat().st_size != f["size"]:
                     raise OSError(f"unvollständig ({tmp.stat().st_size} von {f['size']} Byte)")
-                if f["name"].startswith(FtpSource.CACHE + "/"):
-                    same = _same_file(tmp)  # the P2S also keeps the same file in the main folder
+                if f["name"].startswith((FtpSource.CACHE + "/", BambuSource.INTERNAL + "/")):
+                    same = _same_file(tmp)  # avoid duplicating a file already imported from another storage
                 if same:
                     tmp.unlink()
                 else:
