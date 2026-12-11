@@ -8,14 +8,18 @@
 
 PlateShelf kann geslicte Drucke selbst von deinen Druckern holen:
 
-- **Bambu Lab** per FTPS von der SD-Karte, mit dem Zugangscode des Druckers. Der
-  LAN-only-Modus ist dafür nicht nötig, sofern die Firmware den Dateizugriff erlaubt.
+- **Bambu Lab** per FTPS von der SD-Karte (Port 990) sowie – bei Modellen, deren Firmware
+  den Download interner Modelle erlaubt (etwa X2D) – auch aus dem internen Speicher über
+  Port 6000, mit demselben Zugangscode. Der LAN-only-Modus ist dafür nicht nötig, sofern
+  die Firmware den Dateizugriff erlaubt.
   PlateShelf holt die `.gcode.3mf`-Dateien aus dem Hauptverzeichnis und die geslicten
   Projekte aus dem Ordner `cache`, in dem die P1- und A1-Serie Drucke aus Bambu Studio
-  ablegt. Der P1S braucht dafür eine microSD-Karte. Drucker mit internem Speicher wie der
-  P2S können per „An Drucker senden“ geschickte Dateien auch dort ablegen; an diesen Speicher
-  kommt PlateShelf nicht heran, nur an die SD-Karte. Wähl beim Senden die SD-Karte als
-  Speicher, sonst steht der Druck ohne Datei im Verlauf (siehe unten).
+  ablegt. Der P1S braucht dafür eine microSD-Karte. Beim Import aus dem internen Speicher
+  werden vorinstallierte Werk-Demomodelle unter `/userdata/model/bbl/` bewusst ausgelassen,
+  damit nur eigene Druckjobs in der Bibliothek landen. Drucker, deren Firmware den Abruf
+  aus dem internen Speicher nicht freigibt (etwa P2S, H2C oder H2D), brauchen beim Senden
+  weiterhin SD-Karte bzw. USB-Stick als Speicherziel – sonst steht der Druck ohne Datei im
+  Verlauf (siehe unten).
 - **Prusa-Drucker** über PrusaLink (MK4, MK3.9, XL, Mini, Core One). PlateShelf holt
   die `.bgcode`- und `.gcode`-Dateien vom USB-Stick oder internen Speicher.
 - **Klipper-Drucker** über [Moonraker](https://moonraker.readthedocs.io), die
