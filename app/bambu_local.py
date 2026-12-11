@@ -255,6 +255,7 @@ class BambuLocalClient:
 
     def connect(self) -> BambuLocalClient:
         ctx = ssl.create_default_context()
+        ctx.minimum_version = ssl.TLSVersion.TLSv1_2
         ctx.check_hostname = False
         ctx.verify_mode = ssl.CERT_NONE  # printer uses a self-signed certificate
         raw = socket.create_connection((self.host, self.port), timeout=self.connect_timeout)
