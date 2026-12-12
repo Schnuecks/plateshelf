@@ -8,14 +8,17 @@
 
 PlateShelf can fetch sliced prints from your printers itself:
 
-- **Bambu Lab** printers via FTPS from the SD card, using the printer’s access code.
-  LAN-only mode is not required as long as the firmware allows file access.
+- **Bambu Lab** printers via FTPS from the SD card (port 990) and, where the printer
+  firmware allows internal model downloads (such as the X2D), also from the printer’s
+  built-in storage via port 6000, using the same access code. LAN-only mode is not required
+  as long as the firmware allows file access.
   PlateShelf fetches the `.gcode.3mf` files from the main folder and the sliced projects
   from the `cache` folder, where the P1 and A1 series keep prints sent from Bambu Studio.
-  The P1S needs a microSD card for this. Printers with internal storage, such as the P2S,
-  can also keep files sent with “Send to printer” there; PlateShelf cannot reach that
-  storage, only the SD card. Choose the SD card as storage when sending, otherwise the
-  print shows up in the history without a file (see below).
+  The P1S needs a microSD card for this. When importing from internal storage, pre-installed
+  factory demo models under `/userdata/model/bbl/` are skipped so only your own print jobs
+  are added. Printers whose firmware does not allow downloading internal models (such as
+  the P2S, H2C or H2D) still require an SD card or USB drive as storage target when
+  sending, otherwise the print shows up in the history without a file (see below).
 - **Prusa printers** via PrusaLink (MK4, MK3.9, XL, Mini, Core One). PlateShelf fetches
   the `.bgcode` and `.gcode` files from the USB drive or internal storage.
 - **Klipper printers** via [Moonraker](https://moonraker.readthedocs.io), the interface
