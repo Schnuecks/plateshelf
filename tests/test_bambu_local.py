@@ -93,6 +93,7 @@ def bambu6000(tmp_path):
         "bad_md5": False,
         "bad_total": None,
         "reject_login_magic": None,
+        "ctrl_reply_magics": None,
         "requests": [],
     }
 
@@ -107,11 +108,22 @@ def bambu6000(tmp_path):
     def send_frame(conn, magic, seq, payload):
         conn.sendall(bl.pack_frame(magic, seq, payload))
 
+    magic_idx = 0
+
+    def next_ctrl_reply_magic():
+        nonlocal magic_idx
+        magics = st["ctrl_reply_magics"]
+        if not magics:
+            return bl.MAGIC_CTRL_REPLY
+        magic = magics[magic_idx % len(magics)]
+        magic_idx += 1
+        return magic
+
     def send_json(conn, seq, obj, binary=b""):
         body = json.dumps(obj, separators=(",", ":")).encode("utf-8")
         if binary:
             body += b"\n\n" + binary
-        send_frame(conn, bl.MAGIC_CTRL_REPLY, seq, body)
+        send_frame(conn, next_ctrl_reply_magic(), seq, body)
 
     def handle(raw):
         frame_seq = 1
@@ -509,3 +521,35 @@ def test_bambu_local_download_skips_notify_and_checks_integrity(lib, sample, tmp
     res_ok = pi.sync_printer(PRINTER, connect=connect)
     assert res_ok["ok"] and res_ok["new"] == 1
     assert (target / "Chunked.gcode.3mf").read_bytes() == raw
+
+
+def test_bambu_local_accepts_variable_ctrl_reply_high_byte(lib, sample, tmp_path, bambu6000):
+    """X2D varies the high byte of CTRL reply markers (e.g. 0xb102013f, 0xa302013f, 0xae02013f)."""
+    for magic in (0x0002013F, 0xB102013F, 0xA302013F, 0xAE02013F):
+        assert bl.is_ctrl_reply_magic(magic)
+    for magic in (0x0001013F, 0x0003013F, 0xAE03013F, 0):
+        assert not bl.is_ctrl_reply_magic(magic)
+
+    part = tmp_path / "HighByte.3mf"
+    sample(part, [{"idx": 1, "sec": 60, "layers": 2, "fil": [(1, "#FFFFFFFF", 1.0)]}])
+    raw = part.read_bytes()
+    assert len(raw) > 512
+
+    bambu6000["state"]["ctrl_reply_magics"] = [0xB102013F, 0xA302013F, 0xAE02013F]
+    bambu6000["state"]["chunk_size"] = 512
+    bambu6000["state"]["files"]["/userdata/model/history/HighByte.3mf"] = raw
+    bambu6000["state"]["listings"]["internal"] = [
+        {"name": "HighByte.3mf", "path": "/userdata/model/history/HighByte.3mf", "size": len(raw)},
+    ]
+
+    def connect(p):
+        return pi.BambuSource(
+            p,
+            ftp_connect=_EmptyFtp(),
+            local_connect=lambda pr: bl.BambuLocalClient(pr["ip"], pr["code"], port=bambu6000["port"]).connect(),
+        )
+
+    pi.init()
+    res = pi.sync_printer(PRINTER, connect=connect)
+    assert res["ok"] and res["new"] == 1 and res["files"] == 1, res
+    assert (lib / "From printer" / "X2D" / "HighByte.gcode.3mf").read_bytes() == raw

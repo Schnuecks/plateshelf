@@ -32,6 +32,7 @@ MAGIC_LOGIN = 0x0101013F
 MAGIC_LOGIN_REPLY = 0x0001013F
 MAGIC_CTRL = 0x0102013F
 MAGIC_CTRL_REPLY = 0x0002013F
+MAGIC_TYPE_MASK = 0x00FFFFFF
 
 MTYPE_SETUP = 12291  # 0x3003
 MTYPE_CTRL = 12289   # 0x3001
@@ -88,6 +89,11 @@ def parse_entry_date(item: dict) -> str:
         except ValueError:
             pass
     return ""
+
+
+def is_ctrl_reply_magic(magic: int) -> bool:
+    """Match CTRL reply frames regardless of the high byte (e.g. X2D's 0xae02013f)."""
+    return (magic & MAGIC_TYPE_MASK) == MAGIC_CTRL_REPLY
 
 
 def pack_frame(magic: int, seq: int, payload: bytes) -> bytes:
@@ -292,7 +298,7 @@ class BambuLocalClient:
         self._send_frame(MAGIC_CTRL, setup)
         for _ in range(MAX_SKIPPED_FRAMES):
             magic, _seq, body = self._read_frame(self.connect_timeout)
-            if magic != MAGIC_CTRL_REPLY:
+            if not is_ctrl_reply_magic(magic):
                 continue
             obj, _binary = split_json_binary(body)
             if not obj or obj.get("mtype") != MTYPE_SETUP or obj.get("sequence", 0) != 0:
@@ -317,7 +323,7 @@ class BambuLocalClient:
         seq = self._send_ctrl(cmdtype, req)
         for _ in range(MAX_SKIPPED_FRAMES):
             magic, _fseq, body = self._read_frame(timeout)
-            if magic != MAGIC_CTRL_REPLY:
+            if not is_ctrl_reply_magic(magic):
                 continue
             obj, _binary = split_json_binary(body)
             if obj and obj.get("cmdtype") == cmdtype and obj.get("sequence") == seq:
@@ -371,7 +377,7 @@ class BambuLocalClient:
         skipped = 0
         while True:
             magic, _fseq, body = self._read_frame(DOWNLOAD_TIMEOUT)
-            if magic != MAGIC_CTRL_REPLY:
+            if not is_ctrl_reply_magic(magic):
                 skipped += 1
                 if skipped > MAX_SKIPPED_FRAMES:
                     raise OSError("Download abgebrochen (zu viele unerwartete Frames)")
