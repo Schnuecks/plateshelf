@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.8.0
+
+- **Import from Bambu Lab internal storage:** PlateShelf now also fetches print files stored in the internal storage of Bambu Lab printers (such as the X2D) over local TCP port 6000 alongside FTPS. It checks the printer's capability flag (`allow_internal_model_download`) first so models that do not allow internal downloads are skipped without affecting FTPS sync, skips pre-installed factory demo models under `/userdata/model/bbl/`, saves sliced `.3mf` files as `.gcode.3mf`, verifies file size and MD5 checksum, and deduplicates against files already in the library or on USB/SD.
+
 ## 1.7.3
 
 - **Security updates in the image:** the image now ships OpenSSL 3.5.10 from the Debian security updates. This fixes two vulnerabilities (CVE-2026-107494, CVE-2026-124709) that the weekly image scan reported.
