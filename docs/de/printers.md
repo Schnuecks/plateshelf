@@ -180,6 +180,11 @@ zeigst du nur die Drucke eines Druckers oder mit einem Status, etwa alle Drucke 
 Testdruckers oder alle abgebrochenen. Die Seite zeigt zuerst die neuesten 100 Drucke,
 „Weitere Drucke anzeigen“ lädt die nächsten.
 
+Aus dem Verlauf entfernte Drucke landen nicht im Papierkorb und lassen sich in der Oberfläche
+nicht wieder in den Verlauf holen. PlateShelf behält sie unsichtbar in der Datenbank, damit
+Klipper, OctoPrint und PrusaLink sie bei der nächsten Abfrage nicht neu in den Verlauf
+eintragen.
+
 Abschalten lässt sich der Verlauf unter „Einstellungen“ → „Druckverlauf“, etwa wenn ein
 Bambu-Drucker keine zusätzliche MQTT-Verbindung bekommen soll. `PRINT_HISTORY=true` oder
 `false` in der `.env` legt die Einstellung fest; der Schalter in der Oberfläche
