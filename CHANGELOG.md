@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.9.0
+
+- **Clean up the print history:** select several prints with checkboxes, or all shown prints at once, and remove them in one go, e.g. test prints or old cancelled prints. New filters by printer and status, also for printers that were removed since. The history page now shows all prints, 100 at a time with “Show more prints”, instead of stopping at the newest 200.
+
 ## 1.8.1
 
 - **Live position for Bambu prints started from the cloud:** some printers (such as the P2S) report `0` as file and task name right at the start of a print and the real names only a moment later. The print was then stored as "0", never matched to its project, and the live position in the 3D preview and its link were missing. PlateShelf now ignores the placeholder and stores the names as soon as the printer reports them, so the print is matched while it runs.

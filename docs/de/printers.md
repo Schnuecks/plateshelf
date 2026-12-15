@@ -173,6 +173,13 @@ oder der Projektseite. Sie zählen dann nicht mehr mit; hatte so ein Druck das P
 auf „Gedruckt“ gesetzt und bleibt kein anderer fertiger Druck übrig, wird der Status
 zurückgesetzt.
 
+Mehrere Drucke auf einmal: Auf der Verlaufsseite wählst du sie mit den Kästchen links aus,
+das Kästchen im Tabellenkopf wählt alle angezeigten Drucke. „Aus dem Verlauf entfernen“ in
+der Leiste unten entfernt die Auswahl nach einer Rückfrage. Mit den Filtern über der Tabelle
+zeigst du nur die Drucke eines Druckers oder mit einem Status, etwa alle Drucke eines
+Testdruckers oder alle abgebrochenen. Die Seite zeigt zuerst die neuesten 100 Drucke,
+„Weitere Drucke anzeigen“ lädt die nächsten.
+
 Abschalten lässt sich der Verlauf unter „Einstellungen“ → „Druckverlauf“, etwa wenn ein
 Bambu-Drucker keine zusätzliche MQTT-Verbindung bekommen soll. `PRINT_HISTORY=true` oder
 `false` in der `.env` legt die Einstellung fest; der Schalter in der Oberfläche
