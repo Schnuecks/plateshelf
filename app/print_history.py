@@ -331,6 +331,19 @@ def link_pending() -> None:
                 _apply_project_status(con, {**dict(job), "local_path": local})
 
 
+def delete_many(job_ids: list[int]) -> int:
+    """Remove several prints from the history; returns how many were removed."""
+    ids = list(dict.fromkeys(job_ids))
+    if not ids:
+        return 0
+    with store.connect() as con:
+        visible = [r[0] for r in con.execute(
+            f"SELECT id FROM print_jobs WHERE hidden = 0 AND id IN ({','.join('?' * len(ids))})", ids)]
+    for job_id in visible:
+        delete(job_id)
+    return len(visible)
+
+
 def assign(job_id: int, local_path: str | None) -> None:
     """Assign a print to a file by hand (None: no file). The automatic matching leaves it alone from then on."""
     with _lock, store.connect() as con:
@@ -421,13 +434,41 @@ def jobs_for(paths: list[str]) -> list[dict]:
             f"SELECT * FROM print_jobs WHERE local_path IN ({marks}) AND hidden = 0 ORDER BY started DESC", paths)]
 
 
-def recent(limit: int = 200) -> list[dict]:
+def _filter(printer: str = "", status: str = "") -> tuple[str, list]:
+    """WHERE clause for the history filters (printer name, status)."""
+    where, args = ["j.hidden = 0"], []
+    if printer:
+        where.append("j.printer_name = ?")
+        args.append(printer)
+    if status:
+        where.append("j.status = ?")
+        args.append(status)
+    return " AND ".join(where), args
+
+
+def recent(limit: int = 200, printer: str = "", status: str = "") -> list[dict]:
+    where, args = _filter(printer, status)
     with store.connect() as con:
         return [dict(r) for r in con.execute(
-            """SELECT j.*, f.project_id, p.name AS project_name FROM print_jobs j
-               LEFT JOIN files f ON f.path = j.local_path AND f.missing = 0
-               LEFT JOIN projects p ON p.id = f.project_id
-               WHERE j.hidden = 0 ORDER BY j.started DESC LIMIT ?""", (limit,))]
+            f"""SELECT j.*, f.project_id, p.name AS project_name FROM print_jobs j
+                LEFT JOIN files f ON f.path = j.local_path AND f.missing = 0
+                LEFT JOIN projects p ON p.id = f.project_id
+                WHERE {where} ORDER BY j.started DESC LIMIT ?""", (*args, limit))]
+
+
+def count(printer: str = "", status: str = "") -> int:
+    """Number of prints in the history that match the filters."""
+    where, args = _filter(printer, status)
+    with store.connect() as con:
+        return con.execute(f"SELECT COUNT(*) FROM print_jobs j WHERE {where}", args).fetchone()[0]
+
+
+def printer_names() -> list[str]:
+    """Printers with prints in the history, also ones that were removed since."""
+    with store.connect() as con:
+        return [r[0] for r in con.execute(
+            "SELECT DISTINCT printer_name FROM print_jobs WHERE hidden = 0 AND printer_name IS NOT NULL "
+            "ORDER BY printer_name COLLATE NOCASE")]
 
 
 # --- Klipper (Moonraker) --------------------------------------------------------

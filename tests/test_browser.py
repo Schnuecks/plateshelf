@@ -687,6 +687,41 @@ def test_several_prints_at_once(server, page, monkeypatch):
             con.execute("DELETE FROM printer_files WHERE remote_name = 'Zylinder.gcode.3mf' AND printer IN ('S', 'moonraker:k1')")
 
 
+def test_history_filter_select_all_and_remove(server, page, monkeypatch):
+    """Test prints of one printer: filter, select all, remove them in one go."""
+    import time
+
+    from app import print_history, store
+    monkeypatch.setenv("PRINT_HISTORY", "true")
+    test_printer = {"name": "OctoPi", "id": "octoprint:t", "kind": "octoprint"}
+    for i in range(3):
+        print_history.record(test_printer, f"t{i}", "cancelled", remote_name="test.gcode",
+                             started=time.time() - 600 - i, ended=time.time() - 500)
+    try:
+        page.goto(server["url"] + "/history")
+        assert not page.locator("[data-bulk]").is_visible()
+        assert not page.locator(".history-filters [data-autosubmit-button]").is_visible()  # selects send by themselves
+        page.select_option(".history-filters select[name=printer]", "OctoPi")
+        page.wait_for_url("**/history?printer=OctoPi*")
+        assert page.locator("[data-bulk-item]").count() == 3
+        page.locator("[data-bulk-item]").first.check()
+        assert page.locator("[data-bulk-count]").inner_text() == "1 Druck ausgewählt"
+        assert page.locator("[data-bulk-all]").evaluate("e => e.indeterminate")
+        page.locator("[data-bulk-all]").check()
+        assert page.locator("[data-bulk-count]").inner_text() == "3 Drucke ausgewählt"
+        questions = []
+        page.once("dialog", lambda d: (questions.append(d.message), d.accept()))
+        page.locator("[data-bulk] button[type=submit]").click()
+        page.wait_for_url("**jobs_deleted=3*")
+        assert questions[0].startswith("3 Drucke aus dem Verlauf entfernen?")
+        assert "3 Drucke aus dem Verlauf entfernt." in page.locator(".flash").first.inner_text()
+        assert print_history.count("OctoPi") == 0 and print_history.count("P1S") == 1  # other prints stay
+        assert not page.errors, page.errors
+    finally:
+        with store.connect() as con:
+            con.execute("DELETE FROM print_jobs WHERE printer = 'octoprint:t'")
+
+
 def test_overview_tile_shows_print_progress(server, page, monkeypatch):
     """The running print's percentage on the tile keeps updating without reloading."""
     import time

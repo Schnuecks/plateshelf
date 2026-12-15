@@ -451,10 +451,11 @@ document.querySelectorAll("details[data-menu]").forEach((menu) => {
 });
 
 // Confirmation before deleting
-// Multi-select in the overview: the bar appears as soon as a project is selected
+// Multi-select in the overview and the print history: the bar appears as soon as something is selected
 const bulk = document.querySelector("[data-bulk]");
 if (bulk) {
   const items = [...document.querySelectorAll("[data-bulk-item]")];
+  const all = document.querySelector("[data-bulk-all]");  // "select all" in the history table
   const count = bulk.querySelector("[data-bulk-count]");
   const selected = () => items.filter((i) => i.checked).length;
   const update = () => {
@@ -462,15 +463,24 @@ if (bulk) {
     bulk.hidden = n === 0;
     document.body.classList.toggle("bulk-active", n > 0);
     count.textContent = (n === 1 ? bulk.dataset.one : bulk.dataset.many).replace("{n}", n);
+    if (all) {
+      all.checked = n > 0 && n === items.length;
+      all.indeterminate = n > 0 && n < items.length;
+    }
   };
   items.forEach((i) => i.addEventListener("change", update));
+  if (all) all.addEventListener("change", () => {
+    items.forEach((i) => { i.checked = all.checked; });
+    update();
+  });
   bulk.querySelector("[data-bulk-clear]").addEventListener("click", () => {
     items.forEach((i) => { i.checked = false; });
     update();
   });
   bulk.addEventListener("submit", (e) => {
-    if (e.submitter && e.submitter.value === "trash"
-        && !window.confirm(bulk.dataset.trashConfirm.replace("{n}", selected()))) e.preventDefault();
+    const b = e.submitter;
+    const question = b && (b.dataset.confirm || (b.value === "trash" && bulk.dataset.trashConfirm));
+    if (question && !window.confirm(question.replace("{n}", selected()))) e.preventDefault();
   });
   update();  // the browser restores checkmarks when going back
 }

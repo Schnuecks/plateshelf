@@ -863,10 +863,14 @@ a.icon-btn { text-decoration: none; }
 .history-table th { font-weight: 600; color: var(--muted); font-size: .8rem; }
 .history-table .r { text-align: right; }
 .history-table .nowrap { white-space: nowrap; }
+.history-table .job-select { width: 1.5rem; padding-right: 0; }
+.history-table .job-select input { margin: 0; }
+.history-filters { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .75rem; margin: 0 0 1rem; }
+.history-filters select { min-width: 0; max-width: 100%; }
 @media (max-width: 40rem) {
-  .history-table th:nth-child(3), .history-table td:nth-child(3) { display: none; }
+  .history-table .job-printer { display: none; }
   .history-table th, .history-table td { padding: .4rem .3rem; }
-  .history-table td:first-child { white-space: normal; }
+  .history-table td.job-start { white-space: normal; }
 }
 .job-status { font-size: .8rem; font-weight: 600; white-space: nowrap; }
 a.job-live-link { text-decoration: underline dotted; text-underline-offset: 3px; }
