@@ -689,6 +689,12 @@ def set_filaments(printer_id: str, job_key: str, filaments: list[dict]) -> None:
                     (json.dumps(filaments), printer_id, job_key))
 
 
+def _known_name(value) -> str:
+    """File or task name from a Bambu report; "0" is a placeholder, not a name."""
+    name = str(value or "").strip()
+    return "" if name == "0" else name
+
+
 class BambuTracker:
     """Evaluates the status reports of a Bambu printer (P1/A1 only send changes)."""
 
@@ -698,6 +704,7 @@ class BambuTracker:
         self.job_key: str | None = None
         self.progress = None  # last saved: (percent, remaining minutes, layer)
         self.filaments = None  # last saved filament of the running print
+        self.named = None  # last saved (name, plate) of the running print
 
     def _key(self, remote: str) -> str:
         for field in ("subtask_id", "task_id"):
@@ -720,10 +727,12 @@ class BambuTracker:
         gstate = str(self.state.get("gcode_state") or "").upper()
         # Usually the file name on the SD card; the P2S instead reports "…/Metadata/plate_2.gcode"
         # and the project name separately in subtask_name
-        gfile = str(self.state.get("gcode_file") or "")
+        # Right at the start the P2S may still report "0" as file and task name; the real names
+        # follow a moment later, so the print is named (and matched) once they arrive
+        gfile = _known_name(self.state.get("gcode_file"))
         plate_match = _PLATE_GCODE.search(gfile)
         plate = int(plate_match[1]) if plate_match else None
-        subtask = str(self.state.get("subtask_name") or "")
+        subtask = _known_name(self.state.get("subtask_name"))
         remote = subtask if plate is not None else (gfile.rsplit("/", 1)[-1] or subtask)
         if gstate in BAMBU_ACTIVE:
             minutes = self.state.get("mc_remaining_time")
@@ -738,6 +747,14 @@ class BambuTracker:
                 record(self.printer, self.job_key, "running", remote_name=remote or None,
                        progress=current[0], remaining_s=remaining, plate=plate, layer=layer)
                 self.progress = current
+                self.named = (remote, plate)
+            elif (remote or plate is not None) and (remote, plate) != self.named:
+                # Name or plate only known now (or changed): store them so the print gets matched
+                self.named = (remote, plate)
+                self.progress = current
+                printer_import.request_sync()
+                record(self.printer, self.job_key, "running", remote_name=remote or None,
+                       progress=current[0], remaining_s=remaining, plate=plate, layer=layer)
             elif current != self.progress:  # at most about once per minute, or with each new layer
                 self.progress = current
                 record(self.printer, self.job_key, "running", progress=current[0], remaining_s=remaining,
@@ -763,9 +780,11 @@ class BambuTracker:
             record(self.printer, key, status, progress=self.state.get("mc_percent"))
             self.job_key = None
             self.filaments = None
+            self.named = None
         elif gstate == "IDLE":
             self.job_key = None
             self.filaments = None
+            self.named = None
 
 
 class BambuWatcher:
