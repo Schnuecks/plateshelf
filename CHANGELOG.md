@@ -3,6 +3,7 @@
 ## 1.8.1
 
 - **Live position for Bambu prints started from the cloud:** some printers (such as the P2S) report `0` as file and task name right at the start of a print and the real names only a moment later. The print was then stored as "0", never matched to its project, and the live position in the 3D preview and its link were missing. PlateShelf now ignores the placeholder and stores the names as soon as the printer reports them, so the print is matched while it runs.
+- Updated dependencies: FastAPI 0.165.2, cryptography 51.0.1, pyOpenSSL 26.5.1, httpx2 2.18.0.
 
 ## 1.8.0
 
