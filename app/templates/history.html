@@ -12,6 +12,7 @@
     <a href="/statistics">{{ _('Statistik') }}</a>
   </nav>
   {% if request.query_params.get('job_deleted') %}<p class="flash" role="status">{{ _('Druck aus dem Verlauf entfernt.') }}</p>{% endif %}
+  {% if request.query_params.get('jobs_deleted') %}<p class="flash" role="status">{{ ngettext('{n} Druck aus dem Verlauf entfernt.', '{n} Drucke aus dem Verlauf entfernt.', request.query_params.get('jobs_deleted')|int(0)) }}</p>{% endif %}
   {% if request.query_params.get('job_assigned') %}<p class="flash" role="status">{{ _('Druck zugeordnet.') }}</p>{% endif %}
   {% if without_file %}
   <div class="notice notice-warn" role="status">
@@ -26,8 +27,26 @@
   </p>
   {% if not enabled %}
   <p class="flash flash-warn" role="status">{{ _('Der Druckverlauf ist ausgeschaltet. Einschalten lässt er sich unter „Einstellungen“.') }}</p>
-  {% elif not printers and not jobs %}
+  {% elif not printers and not jobs and not (printer or status) %}
   <p class="flash" role="status">{{ _('Richte unter „Einstellungen“ einen Drucker für den Direktimport ein, dann erscheinen hier seine Drucke.') }}</p>
+  {% endif %}
+
+  {% set editable = can_edit(request) %}
+  {% if jobs or printer or status %}
+  <form method="get" action="/history" class="history-filters">
+    {% if printer_names|length > 1 or printer %}
+    <select name="printer" aria-label="{{ _('Drucker') }}" data-autosubmit>
+      <option value="">{{ _('Alle Drucker') }}</option>
+      {% for name in printer_names %}<option {% if name == printer %}selected{% endif %}>{{ name }}</option>{% endfor %}
+    </select>
+    {% endif %}
+    <select name="status" aria-label="{{ _('Status') }}" data-autosubmit>
+      <option value="">{{ _('Jeder Status') }}</option>
+      {% for key, label in JOB_STATUSES.items() %}<option value="{{ key }}" {% if key == status %}selected{% endif %}>{{ _(label) }}</option>{% endfor %}
+    </select>
+    <button type="submit" data-autosubmit-button>{{ _('Filtern') }}</button>
+    {% if printer or status %}<a href="/history">{{ _('Filter zurücksetzen') }}</a>{% endif %}
+  </form>
   {% endif %}
 
   {% if jobs %}
@@ -35,9 +54,11 @@
   <table class="history-table">
     <thead>
       <tr>
+        {% if editable %}<th scope="col" class="job-select"><input type="checkbox" data-bulk-all
+            aria-label="{{ _('Alle angezeigten Drucke auswählen') }}" title="{{ _('Alle angezeigten Drucke auswählen') }}"></th>{% endif %}
         <th scope="col">{{ _('Start') }}</th>
         <th scope="col">{{ _('Projekt') }}</th>
-        <th scope="col">{{ _('Drucker') }}</th>
+        <th scope="col" class="job-printer">{{ _('Drucker') }}</th>
         <th scope="col" class="r">{{ _('Dauer') }}</th>
         <th scope="col">{{ _('Status') }}</th>
         <th scope="col">{{ _('Notiz') }}</th>
@@ -47,15 +68,17 @@
     <tbody>
       {% for j in jobs %}
       <tr>
-        <td class="nowrap">{{ j.started|datetime }}</td>
+        {% if editable %}<td class="job-select"><input type="checkbox" name="job" value="{{ j.id }}" form="history-bulk" data-bulk-item
+            aria-label="{{ _('Druck vom {date} auswählen', date=j.started|datetime) }}"></td>{% endif %}
+        <td class="nowrap job-start">{{ j.started|datetime }}</td>
         <td>{% if j.project_id %}<a href="/p/{{ j.project_id }}">{{ j.project_name }}</a>{% else %}{{ (j.remote_name or '–').split('/')[-1] }}{% endif %}
           {% if j.no_file %}<span class="job-nofile">{{ _('Keine Datei') }}</span>{% endif %}
-          {% if can_edit(request) %}<a class="job-assign" href="/history/{{ j.id }}/assign?next={{ current_url(request)|urlencode }}">{{ _('Zuordnen') }}</a>{% endif %}</td>
-        <td>{{ j.printer_name }} {{ job_filament(j) }}</td>
+          {% if editable %}<a class="job-assign" href="/history/{{ j.id }}/assign?next={{ current_url(request)|urlencode }}">{{ _('Zuordnen') }}</a>{% endif %}</td>
+        <td class="job-printer">{{ j.printer_name }} {{ job_filament(j) }}</td>
         <td class="r nowrap">{% if j.ended and j.started %}{{ (j.duration_s or (j.ended - j.started))|duration }}{% else %}–{% endif %}</td>
         <td>{% set live_link = j.status == 'running' and j.local_path and live_view_on() %}<{{ 'a' if live_link else 'span' }} class="job-status job-{{ j.status }}{{ ' job-live-link' if live_link }}"{% if live_link %} href="/live/{{ j.id }}" title="{{ _('In der 3D-Vorschau zeigen, wo der Druck gerade ist') }}"{% endif %}{% if j.status == 'running' %} data-live-job="{{ j.id }}" data-label="{{ _(JOB_STATUSES[j.status]) }}"{% endif %}>{{ _(JOB_STATUSES[j.status]) }}{% if j.status == 'running' and j.progress is not none %} {{ j.progress|num(0) }} %{% endif %}</{{ 'a' if live_link else 'span' }}></td>
         <td class="job-note-cell">{{ job_note(j, request) }}</td>
-        <td class="r">{% if can_edit(request) %}<form method="post" action="/history/{{ j.id }}/delete" class="job-delete"
+        <td class="r">{% if editable %}<form method="post" action="/history/{{ j.id }}/delete" class="job-delete"
                   data-confirm="{{ _('Diesen Druck aus dem Verlauf entfernen? Er wird dann auch nicht mehr gezählt.') }}">
               <input type="hidden" name="next" value="{{ current_url(request) }}">
               <button type="submit" class="icon-quiet" title="{{ _('Aus dem Verlauf entfernen') }}" aria-label="{{ _('Aus dem Verlauf entfernen') }}">×</button>
@@ -64,6 +87,25 @@
       {% endfor %}
     </tbody>
   </table>
+  </div>
+  {% if more_url %}
+  <p class="more-projects"><a class="button" href="{{ more_url }}">{{ ngettext('{n} weiteren Druck anzeigen', 'Weitere {n} Drucke anzeigen', [hidden_count, 100]|min) }}</a>
+    <span class="hint">{{ _('{n} von {total} angezeigt', n=jobs|length, total=total) }}</span></p>
+  {% endif %}
+  {% if editable %}
+  <form id="history-bulk" method="post" action="/history/delete" class="bulk-bar" data-bulk hidden
+        data-one="{{ _('{n} Druck ausgewählt') }}" data-many="{{ _('{n} Drucke ausgewählt') }}">
+    <input type="hidden" name="next" value="{{ current_url(request) }}">
+    <strong class="bulk-count" data-bulk-count></strong>
+    <button type="submit" class="danger-quiet"
+            data-confirm="{{ _('{n} Drucke aus dem Verlauf entfernen? Sie werden dann auch nicht mehr gezählt.') }}">{{ _('Aus dem Verlauf entfernen') }}</button>
+    <button type="button" class="quiet" data-bulk-clear>{{ _('Auswahl aufheben') }}</button>
+  </form>
+  {% endif %}
+  {% elif printer or status %}
+  <div class="empty">
+    <h2>{{ _('Keine Treffer') }}</h2>
+    <p>{{ _('Kein Druck passt zu diesen Filtern.') }} <a href="/history">{{ _('Alle Drucke anzeigen') }}</a></p>
   </div>
   {% else %}
   <div class="empty">

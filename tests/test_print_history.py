@@ -285,6 +285,45 @@ def test_delete_from_pages(ready, monkeypatch):
         assert "× gedruckt" not in client.get("/").text and project_status("From printer/P2S/K.gcode.3mf") == ""
 
 
+def test_history_filters_paging_and_bulk_delete(ready, monkeypatch):
+    imported(ready, BAMBU, "M.gcode.3mf", "From printer/P2S/M.gcode.3mf")
+    test_printer = {"name": "Virtual-Klipper", "id": "moonraker:v", "code": "", "ip": "x", "kind": "moonraker"}
+    now = time.time()
+    for i in range(3):
+        ph.record(BAMBU, f"p{i}", "completed", remote_name="M.gcode.3mf", started=now - 1000 * i, ended=now)
+    for i in range(105):  # test prints of a virtual printer: more than one page
+        ph.record(test_printer, f"v{i}", "cancelled" if i % 2 else "completed", remote_name="test.gcode",
+                  started=now - 5000 - i, ended=now - 5000 - i)
+    assert ph.count() == 108 and ph.count("Virtual-Klipper", "cancelled") == 52
+    assert ph.printer_names() == ["P2S", "Virtual-Klipper"]
+    from app import main
+    monkeypatch.setenv("SCAN_INTERVAL", "3600")
+    with TestClient(main.app) as client:
+        page = client.get("/history").text
+        assert page.count('name="job"') == 100 and "100 von 108 angezeigt" in page
+        assert "/history?limit=200" in page
+        assert client.get("/history?limit=200").text.count('name="job"') == 108
+        page = client.get("/history?printer=Virtual-Klipper&status=cancelled").text
+        assert page.count('name="job"') == 52 and "von 108" not in page and "Filter zurücksetzen" in page
+        assert client.get("/history?status=nonsense").text.count('name="job"') == 100  # unknown: no filter
+        assert "Kein Druck passt zu diesen Filtern." in client.get("/history?printer=Nope").text
+
+        test_ids = [j["id"] for j in ph.recent(1000, "Virtual-Klipper")]
+        r = client.post("/history/delete", data={"job": [*test_ids, 99999, "x"],
+                                                 "next": "/history?printer=Virtual-Klipper"},
+                        follow_redirects=False)
+        assert r.headers["location"] == "/history?printer=Virtual-Klipper&jobs_deleted=105"
+        assert "105 Drucke aus dem Verlauf entfernt." in client.get(r.headers["location"]).text
+        assert ph.count() == 3 and ph.printer_names() == ["P2S"]
+        assert project_status("From printer/P2S/M.gcode.3mf") == "gedruckt"  # real prints untouched
+        r = client.post("/history/delete", data={"job": test_ids[:2], "next": "https://example.com/"},
+                        follow_redirects=False)
+        assert r.headers["location"] == "/?jobs_deleted=0"  # already removed; only targets on this site
+        r = client.post("/history/delete", data={"job": [j["id"] for j in ph.recent()]}, follow_redirects=False)
+        assert r.headers["location"] == "/history?jobs_deleted=3"
+        assert project_status("From printer/P2S/M.gcode.3mf") == ""
+
+
 def test_setting_and_env(ready, monkeypatch):
     from app import main
     monkeypatch.delenv("PRINT_HISTORY")

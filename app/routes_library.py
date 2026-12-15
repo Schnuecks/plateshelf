@@ -24,7 +24,7 @@ from . import gcode_file, i18n, photos, print_history, print_send, printer_impor
     trash
 from .i18n import fmt_date, fmt_num, gettext as _
 from .projects import _key_settings, file_stamp, load_projects, natural_key
-from .web import ONE_YEAR, STATUSES, _local_target, can_edit, templates
+from .web import JOB_STATUSES, ONE_YEAR, STATUSES, _local_target, can_edit, templates
 
 router = APIRouter()
 PAGE = 60  # Projects per step in the overview; keeps large libraries fast
@@ -285,9 +285,17 @@ def photo_delete(pid: int, name: str):
     return RedirectResponse(f"/p/{pid}#photos", status_code=303)
 
 
+HISTORY_PAGE = 100  # prints per step on the history page
+
+
 @router.get("/history")
-def history(request: Request):
-    jobs = print_history.recent()
+def history(request: Request, printer: str = "", status: str = "", limit: int = HISTORY_PAGE):
+    if status not in JOB_STATUSES:
+        status = ""
+    limit = max(HISTORY_PAGE, min(limit, 100_000))
+    jobs = print_history.recent(limit, printer, status)
+    total = print_history.count(printer, status) if len(jobs) >= limit else len(jobs)
+    more = dict(request.query_params, limit=str(limit + HISTORY_PAGE)) if total > len(jobs) else None
     now = time.time()
     for j in jobs:
         # Without a file: the printer had none to fetch (e.g. kept in its internal storage). A running
@@ -298,12 +306,24 @@ def history(request: Request):
     return templates.TemplateResponse(request, "history.html", {
         "jobs": jobs, "enabled": print_history.enabled(), "printers": printer_import.load_printers(),
         "without_file": sum(1 for j in jobs if j["no_file"]),
+        "printer": printer, "status": status, "printer_names": print_history.printer_names(),
+        "total": total, "hidden_count": total - len(jobs), "more_url": "/history?" + urlencode(more) if more else None,
     })
 
 
 @router.get("/statistics")
 def statistics_page(request: Request):
     return templates.TemplateResponse(request, "statistics.html", {"st": statistics.compute()})
+
+
+@router.post("/history/delete")
+async def history_delete_many(request: Request):
+    """Several prints from the history page at once, e.g. test prints."""
+    form = await request.form()
+    ids = [int(x) for x in form.getlist("job") if str(x).isdigit()][:10_000]
+    target = _local_target(str(form.get("next") or "/history"))
+    removed = await run_in_threadpool(print_history.delete_many, ids)
+    return RedirectResponse(target + ("&" if "?" in target else "?") + f"jobs_deleted={removed}", status_code=303)
 
 
 @router.post("/history/{job_id}/delete")
