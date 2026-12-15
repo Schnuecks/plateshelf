@@ -648,6 +648,30 @@ def test_bambu_plate_and_subtask_name(ready):
     assert job["local_path"] == base + "_plate_2.gcode.3mf"
 
 
+def test_bambu_name_reported_after_start(ready):
+    """The P2S may report "0" as file and task name at the start; the real names come a moment later."""
+    local = "From printer/P2S/Flexi_Octopus_plate_1.gcode.3mf"
+    imported_plate(ready, BAMBU, "Flexi Octopus.gcode.3mf", "From printer/P2S/Flexi_Octopus_plate_1.gcode",
+                   time.time() - 60)
+    with store.connect() as con:
+        con.execute("UPDATE printer_imports SET local_path = ? WHERE local_path LIKE '%_plate_1.gcode'", (local,))
+        con.execute("UPDATE files SET path = ? WHERE path LIKE '%_plate_1.gcode'", (local,))
+    t = ph.BambuTracker(BAMBU)
+    t.update({"print": {"gcode_state": "PREPARE", "gcode_file": "0", "subtask_name": "0", "subtask_id": "42",
+                        "mc_percent": 0}})
+    (job,) = jobs()
+    assert (job["remote_name"], job["plate"], job["local_path"]) == (None, None, None)
+    t.update({"print": {"gcode_state": "RUNNING", "gcode_file": "/data/Metadata/plate_1.gcode",
+                        "subtask_name": "Flexi Octopus", "mc_percent": 1}})
+    (job,) = jobs()
+    assert (job["remote_name"], job["plate"], job["local_path"]) == ("Flexi Octopus", 1, local)
+    assert job["status"] == "running"
+    t.update({"print": {"gcode_state": "RUNNING", "mc_percent": 2}})  # names unchanged: no new matching
+    t.update({"print": {"gcode_state": "FINISH"}})
+    (job,) = jobs()
+    assert (job["status"], job["local_path"]) == ("completed", local)
+
+
 def test_old_plate_jobs_are_linked_by_import_time(ready):
     """Prints from 0.7.4 to 0.7.11 are only named "plate_3.gcode": matched via the import time."""
     now = time.time()
