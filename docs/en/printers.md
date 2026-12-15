@@ -171,6 +171,10 @@ bottom removes the selection after a confirmation. The filters above the table s
 prints of one printer or with one status, e.g. all prints of a test printer or all cancelled
 ones. The page shows the newest 100 prints first; “Show more prints” loads the next ones.
 
+Prints removed from the history do not go to the trash and cannot be brought back into the
+history from the interface. PlateShelf keeps them hidden in the database so that Klipper,
+OctoPrint and PrusaLink do not add them to the history again on the next poll.
+
 The history can be switched off under “Settings” → “Print history”, e.g. if a Bambu
 printer should not get an additional MQTT connection. `PRINT_HISTORY=true` or `false` in
 the `.env` fixes the setting; the switch in the interface is then hidden.
