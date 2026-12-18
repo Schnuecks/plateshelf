@@ -117,6 +117,161 @@ def pick_language(cookie: str | None, accept: str | None) -> str:
     return DEFAULT
 
 
+# --- Currency detection (first-run default) ------------------------------------
+
+_EURO_REGIONS = {
+    "AT", "BE", "BG", "CY", "DE", "EE", "ES", "FI", "FR", "GR",
+    "HR", "IE", "IT", "LT", "LU", "LV", "MT", "NL", "PT", "SI", "SK",
+}
+
+REGION_CURRENCY: dict[str, str] = {
+    **{r: "€" for r in _EURO_REGIONS},
+    "US": "$",
+    "GB": "£",
+    "CH": "CHF",
+    "LI": "CHF",
+    "AU": "A$",
+    "CA": "CA$",
+    "NZ": "NZ$",
+    "JP": "¥",
+    "CN": "¥",
+    "KR": "₩",
+    "IN": "₹",
+    "PL": "zł",
+    "CZ": "Kč",
+    "SE": "kr",
+    "NO": "kr",
+    "DK": "kr",
+    "IS": "kr",
+    "HU": "Ft",
+    "RO": "lei",
+    "TR": "₺",
+    "BR": "R$",
+    "MX": "MX$",
+    "SG": "S$",
+    "HK": "HK$",
+    "TW": "NT$",
+    "ZA": "R",
+    "IL": "₪",
+    "AE": "AED",
+    "TH": "฿",
+}
+
+_EURO_TIMEZONES = {
+    "Europe/Amsterdam", "Europe/Athens", "Europe/Berlin", "Europe/Bratislava",
+    "Europe/Brussels", "Europe/Dublin", "Europe/Helsinki", "Europe/Lisbon",
+    "Europe/Ljubljana", "Europe/Luxembourg", "Europe/Madrid", "Europe/Malta",
+    "Europe/Nicosia", "Europe/Paris", "Europe/Riga", "Europe/Rome",
+    "Europe/Sofia", "Europe/Tallinn", "Europe/Vienna", "Europe/Vilnius",
+    "Europe/Zagreb", "Atlantic/Azores", "Atlantic/Canary", "Atlantic/Madeira",
+    "Asia/Nicosia",
+}
+
+TIMEZONE_PREFIX_CURRENCY: tuple[tuple[str, str], ...] = (
+    ("Australia/", "A$"),
+    ("US/", "$"),
+    ("Canada/", "CA$"),
+    ("America/Indiana/", "$"),
+    ("America/Kentucky/", "$"),
+    ("America/North_Dakota/", "$"),
+)
+
+TIMEZONE_CURRENCY: dict[str, str] = {
+    **{tz: "€" for tz in _EURO_TIMEZONES},
+    "Europe/London": "£",
+    "Europe/Belfast": "£",
+    "Europe/Zurich": "CHF",
+    "Europe/Vaduz": "CHF",
+    "Europe/Warsaw": "zł",
+    "Europe/Prague": "Kč",
+    "Europe/Stockholm": "kr",
+    "Europe/Oslo": "kr",
+    "Europe/Copenhagen": "kr",
+    "Atlantic/Reykjavik": "kr",
+    "Europe/Budapest": "Ft",
+    "Europe/Bucharest": "lei",
+    "Europe/Istanbul": "₺",
+    "Asia/Istanbul": "₺",
+    "America/New_York": "$",
+    "America/Chicago": "$",
+    "America/Denver": "$",
+    "America/Los_Angeles": "$",
+    "America/Phoenix": "$",
+    "America/Anchorage": "$",
+    "America/Detroit": "$",
+    "America/Boise": "$",
+    "America/Juneau": "$",
+    "America/Nome": "$",
+    "America/Sitka": "$",
+    "America/Yakutat": "$",
+    "America/Adak": "$",
+    "Pacific/Honolulu": "$",
+    "America/Toronto": "CA$",
+    "America/Vancouver": "CA$",
+    "America/Edmonton": "CA$",
+    "America/Winnipeg": "CA$",
+    "America/Halifax": "CA$",
+    "America/St_Johns": "CA$",
+    "America/Montreal": "CA$",
+    "America/Regina": "CA$",
+    "America/Moncton": "CA$",
+    "Pacific/Auckland": "NZ$",
+    "Pacific/Chatham": "NZ$",
+    "Asia/Tokyo": "¥",
+    "Asia/Shanghai": "¥",
+    "Asia/Seoul": "₩",
+    "Asia/Kolkata": "₹",
+    "Asia/Calcutta": "₹",
+    "Asia/Singapore": "S$",
+    "Asia/Hong_Kong": "HK$",
+    "Asia/Taipei": "NT$",
+    "Asia/Bangkok": "฿",
+    "Asia/Dubai": "AED",
+    "Asia/Jerusalem": "₪",
+    "America/Sao_Paulo": "R$",
+    "America/Mexico_City": "MX$",
+    "America/Monterrey": "MX$",
+    "America/Tijuana": "MX$",
+    "Africa/Johannesburg": "R",
+}
+
+
+def currency_for_timezone(tz: str | None) -> str | None:
+    """Currency symbol for an unambiguous IANA timezone name (e.g. from TZ), or None."""
+    name = (tz or "").strip().lstrip(":")
+    if not name or name in ("UTC", "Etc/UTC", "GMT", "Etc/GMT"):
+        return None
+    if hit := TIMEZONE_CURRENCY.get(name):
+        return hit
+    for prefix, symbol in TIMEZONE_PREFIX_CURRENCY:
+        if name.startswith(prefix):
+            return symbol
+    return None
+
+
+def currency_for_accept_language(accept: str | None) -> str | None:
+    """Currency symbol from the highest-weighted region subtag in Accept-Language, or None."""
+    ranked: list[tuple[float, str]] = []
+    for part in (accept or "").split(","):
+        tag, _, q = part.strip().partition(";q=")
+        try:
+            weight = float(q) if q else 1.0
+        except ValueError:
+            weight = 0.0
+        if weight <= 0:
+            continue
+        subtags = tag.strip().split("-")
+        # BCP-47 region subtag: 2 ASCII letters after the primary language (and optional script)
+        for sub in subtags[1:]:
+            if len(sub) == 2 and sub.isascii() and sub.isalpha():
+                ranked.append((weight, sub.upper()))
+                break
+    for _weight, region in sorted(ranked, key=lambda r: -r[0]):
+        if symbol := REGION_CURRENCY.get(region):
+            return symbol
+    return None
+
+
 # --- Formats -------------------------------------------------------------------
 
 # Thousands and decimal separators, date format, currency symbol before or after the amount

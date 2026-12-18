@@ -1,8 +1,8 @@
 # Changelog
 
-## Unreleased
+## 1.10.0
 
-- **Currency setting:** under Settings → Costs you can set the currency symbol or code (default €) for electricity and filament prices as well as all cost displays. Existing amounts are not converted; the symbol's position follows the interface language. `/api/stats` reports the configured `currency` alongside `cost_eur`.
+- **Currency setting:** under Settings → Costs you can set the currency symbol or code for electricity and filament prices as well as all cost displays. Fresh installations pick an initial currency once from the container timezone (`TZ`) or the first browser's locale region (falling back to €), while existing installations keep € unchanged. Existing amounts are not converted; the symbol's position follows the interface language. `/api/stats` reports the configured `currency` alongside `cost_eur`. Database schema 11.
 
 ## 1.9.0
 
