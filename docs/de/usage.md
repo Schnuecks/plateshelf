@@ -172,6 +172,11 @@ PlateShelf bei jedem Aufruf mit den aktuellen Einstellungen: Änderst du einen P
 Leistung eines Druckers, stimmen sofort alle Projekte, die Statistik und die API, auch für
 Drucke von vor Monaten.
 
+**Währung:** Unter „Einstellungen“ → „Kosten“ stellst du das Währungssymbol oder -kürzel ein
+(Standard €, höchstens 8 Zeichen). Es gilt für alle Preiseingaben und Kostenanzeigen;
+vorhandene Zahlen werden nicht umgerechnet. Die Position des Symbols folgt der
+Oberflächensprache.
+
 ### Material
 
 Verbrauch pro Filament (aus der Datei) mal Preis pro kg. PlateShelf nimmt den ersten Preis,

@@ -131,12 +131,14 @@ async def security_headers(request: Request, call_next):
 @app.middleware("http")
 async def language_middleware(request: Request, call_next):
     i18n.set_language(i18n.pick_language(request.cookies.get("sprache"), request.headers.get("accept-language")))
+    path = request.url.path
+    if not path.startswith("/static/"):
+        i18n.set_currency(store.currency())
     if request.method not in SAFE_METHODS and not same_origin(request):
         logging.getLogger("plateshelf").warning("Anfrage von fremder Seite abgelehnt: %s %s (Origin %s)",
                                                  request.method, request.url.path,
                                                  request.headers.get("origin") or request.headers.get("referer"))
         return PlainTextResponse(_("Anfrage von einer fremden Seite abgelehnt."), status_code=403)
-    path = request.url.path
     if not auth.enabled() or is_public(path):
         return await call_next(request)
     user = current_user(request)

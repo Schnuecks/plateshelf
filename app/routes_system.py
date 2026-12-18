@@ -7,7 +7,7 @@ import time
 
 from fastapi import APIRouter, Request
 
-from . import auth, print_history, printer_import, store
+from . import auth, i18n, print_history, printer_import, store
 from .projects import load_projects
 from .i18n import gettext as _
 from .web import live_prints, APP_REPO, APP_VERSION, signed_in, templates
@@ -81,6 +81,7 @@ def api_stats():
         "filament_g": round(weight_g, 1),
         "filament_kg": round(weight_g / 1000, 2),
         "cost_eur": round(sum(costs), 2) if costs else None,
+        "currency": i18n.currency(),
         "energy_kwh": round(sum(p["energy_kwh"] for p in projects), 2),
         "new_files_7d": files[2] or 0,
         "last_added": time.strftime("%Y-%m-%dT%H:%M:%S", time.localtime(files[1])) if files[1] else None,

@@ -9,7 +9,7 @@ At `/api/stats`, PlateShelf provides its key figures as JSON:
 | `projects`, `files`, `plates` | Number of projects, files and sliced plates |
 | `print_time_h`, `print_time_s` | Print time of all projects in hours or seconds |
 | `filament_kg`, `filament_g` | Filament usage |
-| `cost_eur`, `energy_kwh` | Costs (material and electricity) and energy use |
+| `cost_eur`, `currency`, `energy_kwh` | Costs (material and electricity) in the configured currency, the currency symbol or code, and energy use |
 | `new_files_7d`, `last_added` | New files in the last 7 days, time of the newest |
 | `printers_ok`, `printers_total`, `last_printer_sync` | Reachable and configured printers, last query |
 | `prints_30d`, `prints_failed_30d` | Finished and cancelled or failed prints in the last 30 days |
@@ -46,6 +46,10 @@ For [Homepage](https://gethomepage.dev), the built-in `customapi` widget in your
           format: float
           suffix: €
 ```
+
+The field name `cost_eur` is kept for compatibility: its value is in the currency set
+under “Settings” → “Costs”, and `currency` reports the configured symbol or code. If you
+use another currency, adjust `suffix` in the widget accordingly.
 
 - Instead of the costs, `new_files_7d` (“New (7 days)”) or `printers_ok` (“Printers
   online”) work well too.
