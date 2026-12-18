@@ -134,6 +134,43 @@ def test_filament_price_rules(client, lib, sample):
     assert material() == {"Ohne": 0, "Mit": 0.2}
 
 
+def test_currency_setting(client, lib, sample):
+    sample(lib / "Teil.gcode.3mf", [{"idx": 1, "sec": 7200, "layers": 5, "fil": [(1, "#FF0000FF", 10.0)]}],
+           costs=("20",))
+    store.scan(wait=True)
+    page = client.get("/settings").text
+    assert 'name="waehrung" value="€"' in page
+    assert "Strompreis in € pro kWh" in page and "€ pro kg" in page
+
+    r = client.post("/settings", data={
+        "strompreis": "0,35", "leistung_standard": "100", "waehrung": "  A$  "}, follow_redirects=False)
+    assert r.status_code == 303
+    with store.connect() as con:
+        assert store.get_settings(con)["waehrung"] == "A$"
+    page = client.get("/settings").text
+    assert 'name="waehrung" value="A$"' in page
+    assert "Strompreis in A$ pro kWh" in page and "A$ pro kg" in page
+    assert "Standardpreis in A$ pro kg" in page
+    assert "0,27 A$" in client.get("/").text
+    client.cookies.set("sprache", "en")
+    assert "A$ 0.27" in client.get("/").text
+    stats = client.get("/api/stats").json()
+    assert stats["currency"] == "A$" and stats["cost_eur"] == 0.27
+
+    # A form without the field (e.g. an older page) keeps the chosen currency
+    client.post("/settings", data={"strompreis": "0,40", "leistung_standard": "100"})
+    with store.connect() as con:
+        assert store.get_settings(con)["waehrung"] == "A$"
+    # Clearing the field resets to the default; overly long values are rejected
+    client.post("/settings", data={"strompreis": "0,40", "leistung_standard": "100", "waehrung": " "})
+    with store.connect() as con:
+        assert store.get_settings(con)["waehrung"] == "€"
+    r = client.post("/settings", data={"strompreis": "0,40", "leistung_standard": "100", "waehrung": "TOO-LONG!"})
+    assert r.status_code == 400
+    with store.connect() as con:
+        assert store.get_settings(con)["waehrung"] == "€"
+
+
 def test_footer_shows_version(client):
     from app import main
     page = client.get("/").text

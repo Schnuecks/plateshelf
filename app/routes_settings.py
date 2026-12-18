@@ -73,6 +73,7 @@ def _render_settings(request: Request, error: str = "", form_rows: list | None =
         "me": current_user(request), "users_error": users_error,
         "new_token": new_token, "tokens_error": tokens_error,
         "backups": backup.list_backups(), "backup_keep": backup.KEEP, "backup_error": backup_error,
+        "max_currency": store.MAX_CURRENCY_CHARS,
     }, status_code=status_code)
 
 
@@ -335,6 +336,14 @@ async def settings_save(request: Request):
         "leistung_standard": or_default(_number(form.get("leistung_standard"), 1, 5000), "leistung_standard"),
         "dateipreise_ignorieren": 1 if form.get("dateipreise_ignorieren") else None,
     }
+    if "waehrung" in form:
+        currency = " ".join((form.get("waehrung") or "").split())
+        if len(currency) > store.MAX_CURRENCY_CHARS:
+            raise HTTPException(400, _("Die Währung darf höchstens {n} Zeichen lang sein.",
+                                       n=store.MAX_CURRENCY_CHARS))
+        if any(not ch.isprintable() for ch in currency):
+            raise HTTPException(400, _("Die Währung enthält ungültige Zeichen."))
+        values["waehrung"] = currency or None
     for key, value in form.items():
         if key.startswith("leistung:"):
             values[key] = _number(value, 1, 5000)  # empty = use default power

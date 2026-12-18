@@ -135,7 +135,14 @@
         {% if request.query_params.get('saved') %}<p class="flash" role="status">{{ _('Gespeichert. Die Kosten aller Projekte sind aktualisiert.') }}</p>{% endif %}
         <form method="post" action="/settings" class="power-form">
           <div class="field-pair">
-            <label>{{ _('Strompreis in € pro kWh') }}
+            <label>{{ _('Währung (Symbol oder Kürzel)') }}
+              <input type="text" name="waehrung" value="{{ s.waehrung }}" maxlength="{{ max_currency }}"
+                     autocomplete="off" spellcheck="false" placeholder="€">
+            </label>
+          </div>
+          <p class="hint">{{ _('Gilt für alle Preiseingaben und Kostenanzeigen, z. B. €, $, CHF oder AUD. Die Zahlen werden nicht umgerechnet; die Position des Symbols folgt der gewählten Sprache.') }}</p>
+          <div class="field-pair">
+            <label>{{ _('Strompreis in {currency} pro kWh', currency=s.waehrung) }}
               <input type="text" inputmode="decimal" name="strompreis" value="{{ s.strompreis|num(2) }}" required>
             </label>
             <label>{{ _('Standardleistung in Watt') }}
@@ -166,14 +173,14 @@
           <p class="hint">{{ _('Eine Regel gilt für jedes Filament, dessen Profilname oder Material das Stichwort enthält, etwa „PLA“, „Silk“ oder „Panchroma“; Groß- und Kleinschreibung egal. Passen mehrere, gilt das längste Stichwort. Regeln gelten für alle Drucke, auch rückwirkend. Zum Entfernen das Feld leeren.') }}</p>
           {% if price_rules %}
           <table class="printer-watts price-rules">
-            <thead><tr><th scope="col">{{ _('Stichwort') }}</th><th scope="col">{{ _('Treffer') }}</th><th scope="col" class="r">{{ _('€ pro kg') }}</th></tr></thead>
+            <thead><tr><th scope="col">{{ _('Stichwort') }}</th><th scope="col">{{ _('Treffer') }}</th><th scope="col" class="r">{{ _('{currency} pro kg', currency=s.waehrung) }}</th></tr></thead>
             <tbody>
             {% for rule in price_rules %}
               <tr>
                 <td>{{ rule.keyword }}</td>
                 <td class="hint">{{ ngettext('{n} Platte', '{n} Platten', rule.hits) if rule.hits else _('trifft nichts') }}</td>
                 <td class="r"><input type="text" inputmode="decimal" name="filamentpreis:{{ rule.keyword }}"
-                       value="{{ rule.price|num(2) }}" aria-label="{{ _('Preis für „{keyword}“ in € pro kg', keyword=rule.keyword) }}"></td>
+                       value="{{ rule.price|num(2) }}" aria-label="{{ _('Preis für „{keyword}“ in {currency} pro kg', keyword=rule.keyword, currency=s.waehrung) }}"></td>
               </tr>
             {% endfor %}
             </tbody>
@@ -183,14 +190,14 @@
             <label>{{ _('Neue Regel: Stichwort') }}
               <input type="text" name="neues_stichwort" autocomplete="off" spellcheck="false">
             </label>
-            <label>{{ _('€ pro kg') }}
+            <label>{{ _('{currency} pro kg', currency=s.waehrung) }}
               <input type="text" inputmode="decimal" name="neuer_filamentpreis">
             </label>
           </div>
           <h4>{{ _('Standardpreis') }}</h4>
-          <p class="hint">{{ _('Gilt für Filamente ohne passende Regel, wenn auch die Datei keinen Preis mitbringt (etwa Cura oder Profile mit 0 €); leer = keine Materialkosten. Mit „Preise aus den Slicer-Dateien ignorieren“ gilt er für jedes Filament ohne passende Regel, praktisch, wenn die Preise in den Slicer-Profilen nie angepasst wurden.') }}</p>
+          <p class="hint">{{ _('Gilt für Filamente ohne passende Regel, wenn auch die Datei keinen Preis mitbringt (etwa Cura oder Profile mit 0 {currency}); leer = keine Materialkosten. Mit „Preise aus den Slicer-Dateien ignorieren“ gilt er für jedes Filament ohne passende Regel, praktisch, wenn die Preise in den Slicer-Profilen nie angepasst wurden.', currency=s.waehrung) }}</p>
           <div class="field-pair">
-          <label>{{ _('Standardpreis in € pro kg') }}
+          <label>{{ _('Standardpreis in {currency} pro kg', currency=s.waehrung) }}
             <input type="text" inputmode="decimal" name="filamentpreis_standard"
                    value="{{ s.filamentpreis_standard|num(2) if s.filamentpreis_standard is defined else '' }}">
           </label>
