@@ -33,6 +33,7 @@ STYLES = ("klassisch", "bonbon", "werkbank", "blaupause", "pinnwand")
 LOCALE_DIR = Path(__file__).parent / "locales"
 _catalogs: dict[str, dict[str, str]] = {}
 _lang: contextvars.ContextVar[str] = contextvars.ContextVar("lang", default=FALLBACK)
+_currency: contextvars.ContextVar[str] = contextvars.ContextVar("currency", default="€")
 
 
 def _env_choice(name: str, allowed) -> str | None:
@@ -62,6 +63,15 @@ def set_language(lang: str) -> None:
 
 def current() -> str:
     return _lang.get()
+
+
+def set_currency(symbol: str) -> None:
+    """Currency symbol or code for formatting amounts (default €)."""
+    _currency.set((symbol or "").strip() or "€")
+
+
+def currency() -> str:
+    return _currency.get()
 
 
 def gettext(msg: str, **kwargs) -> str:
@@ -109,7 +119,7 @@ def pick_language(cookie: str | None, accept: str | None) -> str:
 
 # --- Formats -------------------------------------------------------------------
 
-# Thousands and decimal separators, date format, euro before or after the amount
+# Thousands and decimal separators, date format, currency symbol before or after the amount
 NUMBER_FORMAT = {
     "de": (".", ",", "%d.%m.%Y", False),
     "en": (",", ".", "%Y-%m-%d", True),
@@ -148,19 +158,20 @@ _FTP_MONTHS = ("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "o
 def fmt_num(value, digits: int = 1, unit: str = "") -> str:
     if value is None:
         return "–"
-    thousands, decimal, _date, _euro = NUMBER_FORMAT[current()]
+    thousands, decimal, _date, _currency_first = NUMBER_FORMAT[current()]
     out = f"{value:,.{digits}f}".replace(",", "\0").replace(".", decimal).replace("\0", thousands)
     return f"{out} {unit}" if unit else out
 
 
-def fmt_money(value) -> str:
+def fmt_money(value, symbol: str | None = None) -> str:
     if value is None:
         return "–"
-    euro_first = NUMBER_FORMAT[current()][3]
+    symbol = (symbol if symbol is not None else currency()).strip() or "€"
+    symbol_first = NUMBER_FORMAT[current()][3]
     if 0 < value < 0.005:
         small = fmt_num(0.01, 2)
-        return f"< € {small}" if euro_first else f"< {small} €"
-    return f"€ {fmt_num(value, 2)}" if euro_first else fmt_num(value, 2) + " €"
+        return f"< {symbol} {small}" if symbol_first else f"< {small} {symbol}"
+    return f"{symbol} {fmt_num(value, 2)}" if symbol_first else f"{fmt_num(value, 2)} {symbol}"
 
 
 def fmt_date(ts) -> str:

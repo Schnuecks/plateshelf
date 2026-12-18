@@ -9,7 +9,7 @@ Unter `/api/stats` liefert PlateShelf seine Kennzahlen als JSON:
 | `projects`, `files`, `plates` | Anzahl Projekte, Dateien und geslicte Platten |
 | `print_time_h`, `print_time_s` | Druckzeit aller Projekte in Stunden bzw. Sekunden |
 | `filament_kg`, `filament_g` | Filamentverbrauch |
-| `cost_eur`, `energy_kwh` | Kosten (Material und Strom) und Stromverbrauch |
+| `cost_eur`, `currency`, `energy_kwh` | Kosten (Material und Strom) in der eingestellten Währung, das Währungssymbol bzw. -kürzel und Stromverbrauch |
 | `new_files_7d`, `last_added` | Neue Dateien der letzten 7 Tage, Zeitpunkt der neuesten |
 | `printers_ok`, `printers_total`, `last_printer_sync` | Erreichbare und eingerichtete Drucker, letzter Abruf |
 | `prints_30d`, `prints_failed_30d` | Fertige und abgebrochene oder fehlgeschlagene Drucke der letzten 30 Tage |
@@ -46,6 +46,10 @@ Für [Homepage](https://gethomepage.dev) genügt das eingebaute Widget `customap
           format: float
           suffix: €
 ```
+
+Der Feldname `cost_eur` bleibt aus Kompatibilitätsgründen bestehen: Sein Wert ist in der
+unter „Einstellungen“ → „Kosten“ gewählten Währung, und `currency` liefert das eingestellte
+Symbol bzw. Kürzel. Bei einer anderen Währung `suffix` im Widget entsprechend anpassen.
 
 - Statt der Kosten passen auch `new_files_7d` („Neu (7 Tage)“) oder `printers_ok`
   („Drucker online“).

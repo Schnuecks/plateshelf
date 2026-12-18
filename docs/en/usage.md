@@ -161,6 +161,10 @@ The costs shown consist of material and electricity. Both are calculated wheneve
 is shown, from the current settings: if you change a price or a printer's power, all
 projects, the statistics and the API follow right away, including prints from months ago.
 
+**Currency:** under “Settings” → “Costs” you can set the currency symbol or code (default
+€, up to 8 characters). It applies to all price fields and cost displays; existing numbers
+are not converted. The symbol's position follows the interface language.
+
 ### Material
 
 Usage per filament (from the file) times its price per kg. PlateShelf takes the first

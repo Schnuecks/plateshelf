@@ -597,9 +597,13 @@ def scan(force: bool = False, wait: bool = False) -> dict:
     return last_scan
 
 
+DEFAULT_CURRENCY = "€"
+MAX_CURRENCY_CHARS = 8
+
 SETTING_DEFAULTS = {
-    "strompreis": 0.35,        # euros per kWh
+    "strompreis": 0.35,        # currency per kWh
     "leistung_standard": 100,  # average power of a printer in watts
+    "waehrung": DEFAULT_CURRENCY,
 }
 
 
@@ -610,6 +614,9 @@ def get_settings(con: sqlite3.Connection | None = None) -> dict:
     try:
         values = dict(SETTING_DEFAULTS)
         for r in con.execute("SELECT key, value FROM settings"):
+            if r["key"] == "waehrung":
+                values[r["key"]] = r["value"]
+                continue
             try:
                 values[r["key"]] = float(r["value"])
             except ValueError:
@@ -618,6 +625,17 @@ def get_settings(con: sqlite3.Connection | None = None) -> dict:
     finally:
         if own:
             con.close()
+
+
+def currency(settings: dict | None = None) -> str:
+    """Currency symbol or code (default €), from given settings or the database."""
+    if settings is None:
+        with connect() as con:
+            row = con.execute("SELECT value FROM settings WHERE key = 'waehrung'").fetchone()
+        value = row["value"] if row else DEFAULT_CURRENCY
+    else:
+        value = settings.get("waehrung", DEFAULT_CURRENCY)
+    return str(value).strip() or DEFAULT_CURRENCY
 
 
 def save_settings(values: dict) -> None:
@@ -636,7 +654,7 @@ def printer_watts(settings: dict, printer: str | None) -> float:
 
 
 def price_rules(settings: dict) -> list[tuple[str, float]]:
-    """Price rules "keyword -> €/kg", longest (most specific) keyword first."""
+    """Price rules "keyword -> currency/kg", longest (most specific) keyword first."""
     rules = [(k.split(":", 1)[1], float(v)) for k, v in settings.items()
              if k.startswith("filamentpreis:") and v not in (None, "")]
     return sorted(rules, key=lambda r: (-len(r[0]), r[0].lower()))
@@ -649,9 +667,9 @@ def matching_rule(rules: list[tuple[str, float]], f: dict) -> tuple[str, float] 
 
 
 def filament_price(settings: dict, f: dict, rules: list | None = None) -> float | None:
-    """€/kg: matching price rule, otherwise the price from the file, otherwise the default price.
+    """currency/kg: matching price rule, otherwise the price from the file, otherwise the default price.
 
-    Many files carry no price (Cura, often PrusaSlicer, profiles with 0 €); with the default
+    Many files carry no price (Cura, often PrusaSlicer, profiles with 0); with the default
     price all prints still have material costs. With „Preise aus den Dateien ignorieren“
     only rules and the default price count (slicer profiles never maintained).
     """

@@ -20,6 +20,7 @@ def lang():
     """Set the language for formatting tests and switch back to German afterwards."""
     yield i18n.set_language
     i18n.set_language("de")
+    i18n.set_currency("€")
 
 
 def test_every_text_is_translated():
@@ -65,6 +66,19 @@ def test_formats_per_language(lang):
     lang("de")
     assert i18n.fmt_money(2.3) == "2,30 €"
     assert i18n.fmt_money(0.001) == "< 0,01 €"
+
+
+def test_money_uses_configured_currency(lang):
+    lang("en")
+    i18n.set_currency("A$")
+    assert i18n.fmt_money(2.3) == "A$ 2.30"
+    assert i18n.fmt_money(0.001) == "< A$ 0.01"
+    lang("de")
+    assert i18n.fmt_money(2.3) == "2,30 A$"
+    assert i18n.fmt_money(2.3, symbol="CHF") == "2,30 CHF"
+    assert i18n.fmt_money(None) == "–"
+    i18n.set_currency("")
+    assert i18n.fmt_money(2.3) == "2,30 €"
 
 
 def test_user_error_translates_fields(lang):

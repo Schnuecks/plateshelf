@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Currency setting:** under Settings → Costs you can set the currency symbol or code (default €) for electricity and filament prices as well as all cost displays. Existing amounts are not converted; the symbol's position follows the interface language. `/api/stats` reports the configured `currency` alongside `cost_eur`.
+
 ## 1.9.0
 
 - **Clean up the print history:** select several prints with checkboxes, or all shown prints at once, and remove them in one go, e.g. test prints or old cancelled prints. New filters by printer and status, also for printers that were removed since. The history page now shows all prints, 100 at a time with “Show more prints”, instead of stopping at the newest 200.
