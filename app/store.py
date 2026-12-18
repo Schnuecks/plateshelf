@@ -258,7 +258,7 @@ def _ensure_autoincrement(con: sqlite3.Connection, table: str) -> None:
     log.info("Tabelle %s auf fortlaufende IDs umgestellt", table)
 
 
-SCHEMA_VERSION = 10  # 1 = state of 0.7.9; later changes as steps in MIGRATIONS
+SCHEMA_VERSION = 11  # 1 = state of 0.7.9; later changes as steps in MIGRATIONS
 
 
 def _add_column(table: str, column: str, decl: str):
@@ -278,6 +278,9 @@ MIGRATIONS: dict = {
     8: _add_column("print_jobs", "manual", "INTEGER NOT NULL DEFAULT 0"),  # 1.3.0: assign a print by hand
     9: _add_column("print_jobs", "filaments_json", "TEXT"),  # 1.5.0: filament a print actually ran with
     10: _add_column("print_jobs", "layer", "INTEGER"),  # current layer for the live position in the 3D preview
+    11: lambda con: con.execute(
+        "INSERT OR IGNORE INTO settings (key, value) VALUES ('waehrung', ?)", (DEFAULT_CURRENCY,),
+    ),  # keep € on existing databases when first-run currency detection is enabled
 }
 
 
@@ -320,6 +323,8 @@ def _upgrade_before_versioning(con: sqlite3.Connection) -> None:
 def init_db() -> None:
     """Create the database or bring it up to date (PRAGMA user_version)."""
     global _force_next_scan
+    from . import i18n
+    _clear_currency_cache()
     with connect() as con:
         con.execute("PRAGMA journal_mode = WAL")
         version = con.execute("PRAGMA user_version").fetchone()[0]
@@ -327,6 +332,8 @@ def init_db() -> None:
         con.executescript(SCHEMA)
         if not existed:
             version = SCHEMA_VERSION  # newly created: already up to date
+            if detected := i18n.currency_for_timezone(os.environ.get("TZ")):
+                con.execute("INSERT OR IGNORE INTO settings (key, value) VALUES ('waehrung', ?)", (detected,))
         if existed and version == 0:
             _upgrade_before_versioning(con)
             con.executescript(SCHEMA)  # restore indexes after the rebuild
@@ -627,15 +634,52 @@ def get_settings(con: sqlite3.Connection | None = None) -> dict:
             con.close()
 
 
+_currency_cache: tuple[Path, str, bool] | None = None
+
+
+def _clear_currency_cache() -> None:
+    global _currency_cache
+    _currency_cache = None
+
+
+def _load_currency() -> tuple[str, bool]:
+    """Return (currency_symbol, stored_in_db), cached per DB_PATH."""
+    global _currency_cache
+    cached = _currency_cache
+    if cached is not None and cached[0] == DB_PATH:
+        return cached[1], cached[2]
+    with connect() as con:
+        row = con.execute("SELECT value FROM settings WHERE key = 'waehrung'").fetchone()
+    if row is not None:
+        value = str(row["value"]).strip() or DEFAULT_CURRENCY
+        _currency_cache = (DB_PATH, value, True)
+        return value, True
+    _currency_cache = (DB_PATH, DEFAULT_CURRENCY, False)
+    return DEFAULT_CURRENCY, False
+
+
 def currency(settings: dict | None = None) -> str:
-    """Currency symbol or code (default €), from given settings or the database."""
-    if settings is None:
-        with connect() as con:
-            row = con.execute("SELECT value FROM settings WHERE key = 'waehrung'").fetchone()
-        value = row["value"] if row else DEFAULT_CURRENCY
-    else:
-        value = settings.get("waehrung", DEFAULT_CURRENCY)
-    return str(value).strip() or DEFAULT_CURRENCY
+    """Currency symbol or code (default €), from given settings or the cached database value."""
+    if settings is not None:
+        return str(settings.get("waehrung", DEFAULT_CURRENCY)).strip() or DEFAULT_CURRENCY
+    return _load_currency()[0]
+
+
+def init_currency_from_request(accept_language: str | None) -> str:
+    """Return the active currency; on a fresh install without TZ, pick it once from Accept-Language."""
+    value, stored = _load_currency()
+    if stored or not accept_language:
+        return value
+    from . import i18n
+    detected = i18n.currency_for_accept_language(accept_language) or DEFAULT_CURRENCY
+    with connect() as con:
+        con.execute("INSERT OR IGNORE INTO settings (key, value) VALUES ('waehrung', ?)", (detected,))
+        row = con.execute("SELECT value FROM settings WHERE key = 'waehrung'").fetchone()
+    final = str(row["value"]).strip() if row else detected
+    final = final or DEFAULT_CURRENCY
+    global _currency_cache
+    _currency_cache = (DB_PATH, final, True)
+    return final
 
 
 def save_settings(values: dict) -> None:
@@ -646,6 +690,8 @@ def save_settings(values: dict) -> None:
             else:
                 con.execute("INSERT INTO settings (key, value) VALUES (?, ?) "
                             "ON CONFLICT(key) DO UPDATE SET value = excluded.value", (key, str(value)))
+    if "waehrung" in values:
+        _clear_currency_cache()
 
 
 def printer_watts(settings: dict, printer: str | None) -> float:
