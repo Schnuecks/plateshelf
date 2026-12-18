@@ -133,7 +133,8 @@ async def language_middleware(request: Request, call_next):
     i18n.set_language(i18n.pick_language(request.cookies.get("sprache"), request.headers.get("accept-language")))
     path = request.url.path
     if not path.startswith("/static/"):
-        i18n.set_currency(store.currency())
+        accept = None if path.startswith("/api/") else request.headers.get("accept-language")
+        i18n.set_currency(store.init_currency_from_request(accept))
     if request.method not in SAFE_METHODS and not same_origin(request):
         logging.getLogger("plateshelf").warning("Anfrage von fremder Seite abgelehnt: %s %s (Origin %s)",
                                                  request.method, request.url.path,

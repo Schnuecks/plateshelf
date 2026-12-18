@@ -81,6 +81,28 @@ def test_money_uses_configured_currency(lang):
     assert i18n.fmt_money(2.3) == "2,30 €"
 
 
+def test_currency_detection_helpers():
+    assert i18n.currency_for_timezone("Europe/Berlin") == "€"
+    assert i18n.currency_for_timezone(":Europe/Zurich") == "CHF"
+    assert i18n.currency_for_timezone("Australia/Sydney") == "A$"
+    assert i18n.currency_for_timezone("America/New_York") == "$"
+    assert i18n.currency_for_timezone("America/Indiana/Indianapolis") == "$"
+    assert i18n.currency_for_timezone("America/Toronto") == "CA$"
+    assert i18n.currency_for_timezone("Europe/London") == "£"
+    assert i18n.currency_for_timezone("Asia/Tokyo") == "¥"
+    for unknown in (None, "", "UTC", "Etc/UTC", "GMT", "Mars/Olympus"):
+        assert i18n.currency_for_timezone(unknown) is None
+
+    assert i18n.currency_for_accept_language("en-AU,en;q=0.9") == "A$"
+    assert i18n.currency_for_accept_language("de-CH,de;q=0.9,en-US;q=0.8") == "CHF"
+    assert i18n.currency_for_accept_language("en;q=0.9,en-GB;q=0.8") == "£"
+    assert i18n.currency_for_accept_language("en-US;q=0.5,de-DE;q=0.9") == "€"
+    assert i18n.currency_for_accept_language("zh-Hans-CN,zh;q=0.9") == "¥"
+    assert i18n.currency_for_accept_language("en-US;q=0,en-GB;q=0.5") == "£"
+    for no_region in (None, "", "en,de;q=0.8", "es-419,es;q=0.9", "xx-ZZ"):
+        assert i18n.currency_for_accept_language(no_region) is None
+
+
 def test_user_error_translates_fields(lang):
     err = i18n.UserError("{label}: {field} fehlt", label="P1S", field="Zugangscode")
     assert str(err) == "P1S: Zugangscode fehlt"

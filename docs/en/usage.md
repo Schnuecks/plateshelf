@@ -161,9 +161,11 @@ The costs shown consist of material and electricity. Both are calculated wheneve
 is shown, from the current settings: if you change a price or a printer's power, all
 projects, the statistics and the API follow right away, including prints from months ago.
 
-**Currency:** under “Settings” → “Costs” you can set the currency symbol or code (default
-€, up to 8 characters). It applies to all price fields and cost displays; existing numbers
-are not converted. The symbol's position follows the interface language.
+**Currency:** under “Settings” → “Costs” you can set the currency symbol or code (up to
+8 characters). On a fresh installation PlateShelf picks an initial currency once from the
+container timezone (`TZ`) or the first browser's locale region (falling back to €), while
+existing installations keep €. It applies to all price fields and cost displays; existing
+numbers are not converted. The symbol's position follows the interface language.
 
 ### Material
 

@@ -343,7 +343,7 @@ async def settings_save(request: Request):
                                        n=store.MAX_CURRENCY_CHARS))
         if any(not ch.isprintable() for ch in currency):
             raise HTTPException(400, _("Die Währung enthält ungültige Zeichen."))
-        values["waehrung"] = currency or None
+        values["waehrung"] = currency or store.DEFAULT_CURRENCY
     for key, value in form.items():
         if key.startswith("leistung:"):
             values[key] = _number(value, 1, 5000)  # empty = use default power

@@ -173,9 +173,11 @@ Leistung eines Druckers, stimmen sofort alle Projekte, die Statistik und die API
 Drucke von vor Monaten.
 
 **Währung:** Unter „Einstellungen“ → „Kosten“ stellst du das Währungssymbol oder -kürzel ein
-(Standard €, höchstens 8 Zeichen). Es gilt für alle Preiseingaben und Kostenanzeigen;
-vorhandene Zahlen werden nicht umgerechnet. Die Position des Symbols folgt der
-Oberflächensprache.
+(höchstens 8 Zeichen). Bei einer frischen Installation wählt PlateShelf einmalig einen
+Startwert anhand der Container-Zeitzone (`TZ`) oder der Region des ersten Browsers (sonst €);
+bestehende Installationen behalten €. Die Einstellung gilt für alle Preiseingaben und
+Kostenanzeigen; vorhandene Zahlen werden nicht umgerechnet. Die Position des Symbols folgt
+der Oberflächensprache.
 
 ### Material
 

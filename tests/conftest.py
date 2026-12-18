@@ -23,6 +23,7 @@ os.environ["AUTH"] = "off"
 def german_by_default(monkeypatch):
     """The tests check the German texts; without this setting, English would be the default language."""
     monkeypatch.setenv("DEFAULT_LANGUAGE", "de")
+    monkeypatch.delenv("TZ", raising=False)
 
 
 @pytest.fixture

@@ -171,6 +171,55 @@ def test_currency_setting(client, lib, sample):
         assert store.get_settings(con)["waehrung"] == "€"
 
 
+def test_currency_auto_detect_from_browser_once_and_ignores_api(client):
+    # API calls before the first browser visit fall back to € without locking it in
+    assert client.get("/api/stats").json()["currency"] == "€"
+    with store.connect() as con:
+        assert con.execute("SELECT value FROM settings WHERE key = 'waehrung'").fetchone() is None
+
+    # First browser page visit with a region picks the currency once and stores it
+    r = client.get("/", headers={"Accept-Language": "en-AU,en;q=0.9"})
+    assert r.status_code == 200
+    assert client.get("/api/stats").json()["currency"] == "A$"
+
+    # Later visits from another region do not overwrite the stored currency
+    client.get("/", headers={"Accept-Language": "en-US,en;q=0.9"})
+    assert client.get("/api/stats").json()["currency"] == "A$"
+
+    # Explicitly resetting via an empty field stores € so auto-detection does not run again
+    client.post("/settings", data={"strompreis": "0,35", "leistung_standard": "100", "waehrung": " "})
+    client.get("/", headers={"Accept-Language": "en-GB,en;q=0.9"})
+    assert client.get("/api/stats").json()["currency"] == "€"
+
+
+def test_currency_auto_detect_from_tz_and_upgrade_keeps_euro(tmp_path, monkeypatch):
+    # Fresh DB with TZ=Australia/Sydney picks A$ right away
+    data_fresh = tmp_path / "fresh"
+    monkeypatch.setattr(store, "DATA_DIR", data_fresh)
+    monkeypatch.setattr(store, "DB_PATH", data_fresh / "plateshelf.sqlite")
+    monkeypatch.setattr(store, "THUMB_DIR", data_fresh / "thumbs")
+    monkeypatch.setenv("TZ", "Australia/Sydney")
+    store.init_db()
+    assert store.currency() == "A$"
+    # Browser Accept-Language does not override TZ-detected currency
+    assert store.init_currency_from_request("en-US,en;q=0.9") == "A$"
+
+    # Existing DB from schema 10 without a waehrung row (upgrade) keeps € even if TZ is US
+    data_old = tmp_path / "old"
+    monkeypatch.setattr(store, "DATA_DIR", data_old)
+    monkeypatch.setattr(store, "DB_PATH", data_old / "plateshelf.sqlite")
+    monkeypatch.setattr(store, "THUMB_DIR", data_old / "thumbs")
+    monkeypatch.delenv("TZ", raising=False)
+    store.init_db()
+    with store.connect() as con:
+        con.execute("DELETE FROM settings WHERE key = 'waehrung'")
+        con.execute("PRAGMA user_version = 10")
+    monkeypatch.setenv("TZ", "America/New_York")
+    store.init_db()
+    assert store.currency() == "€"
+    assert store.init_currency_from_request("en-US,en;q=0.9") == "€"
+
+
 def test_footer_shows_version(client):
     from app import main
     page = client.get("/").text
