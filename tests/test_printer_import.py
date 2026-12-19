@@ -772,3 +772,47 @@ def test_prusalink_rejects_cross_origin_download():
     with pytest.raises(OSError, match="außerhalb des Druckers"):
         src._get("https://192.0.2.22/different-scheme")
     assert called == []
+
+
+def test_bambu_probe_uses_mqtt_port():
+    assert pi._probe_target(PRINTER) == (PRINTER["ip"], 8883)
+
+
+def test_implicit_ftps_reports_plaintext_421_too_many_connections(lib):
+    """Bambu's vsftpd sends a plaintext 421 before TLS when its per-IP slots are full."""
+    banner = b"421 There are too many connections from your internet address.\r\n"
+    srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    srv.bind(("127.0.0.1", 0))
+    srv.listen(4)
+    port = srv.getsockname()[1]
+    stop = threading.Event()
+
+    def serve():
+        srv.settimeout(0.2)
+        while not stop.is_set():
+            try:
+                conn, _ = srv.accept()
+            except TimeoutError:
+                continue
+            except OSError:
+                break
+            with conn:
+                conn.sendall(banner)
+
+    thread = threading.Thread(target=serve, daemon=True)
+    thread.start()
+    try:
+        def connect(_p):
+            ftp = pi.ImplicitFTPS(timeout=5)
+            ftp.connect("127.0.0.1", port)
+            return ftp
+
+        res = pi.sync_printer(PRINTER, connect=connect)
+        assert not res["ok"] and not res["auth_failed"]
+        assert "zu viele Verbindungen" in res["error"]
+        assert "421 There are too many connections" in res["error"]
+    finally:
+        stop.set()
+        srv.close()
+        thread.join(timeout=2.0)

@@ -262,6 +262,7 @@
  "Es muss mindestens ein Admin bleiben.": "Il doit rester au moins un administrateur.",
  "Es wurde nichts gespeichert:": "Rien n’a été enregistré :",
  "Externe Spule": "Bobine externe",
+ "FTPS-Verbindung vom Drucker abgelehnt (zu viele Verbindungen) – Drucker ggf. neu starten ({detail})": "Connexion FTPS refusée par l’imprimante (trop de connexions) – redémarrer l’imprimante peut aider ({detail})",
  "Fach am Drucker": "Emplacement sur l’imprimante",
  "Fach für Filament {n}": "Emplacement pour le filament {n}",
  "Falscher Einrichtungscode": "Code de configuration erroné",

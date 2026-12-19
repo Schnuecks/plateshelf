@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Clearer Bambu FTPS error and gentler reachability check:** when a Bambu printer rejects FTPS with a plaintext `421 Too many connections` before the TLS handshake, PlateShelf now reports that clearly instead of showing the printer as switched off (`SSLError`). The reachability probe for Bambu printers now checks MQTT port 8883 instead of opening raw TCP connections to FTPS port 990.
+
 ## 1.10.0
 
 - **Currency setting:** under Settings → Costs you can set the currency symbol or code for electricity and filament prices as well as all cost displays. Fresh installations pick an initial currency once from the container timezone (`TZ`) or the first browser's locale region (falling back to €), while existing installations keep € unchanged. Existing amounts are not converted; the symbol's position follows the interface language. `/api/stats` reports the configured `currency` alongside `cost_eur`. Database schema 11.

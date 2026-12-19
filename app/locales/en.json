@@ -262,6 +262,7 @@
  "Es muss mindestens ein Admin bleiben.": "At least one admin must remain.",
  "Es wurde nichts gespeichert:": "Nothing was saved:",
  "Externe Spule": "External spool",
+ "FTPS-Verbindung vom Drucker abgelehnt (zu viele Verbindungen) – Drucker ggf. neu starten ({detail})": "FTPS connection rejected by the printer (too many connections) – restarting the printer may help ({detail})",
  "Fach am Drucker": "Slot on the printer",
  "Fach für Filament {n}": "Slot for filament {n}",
  "Falscher Einrichtungscode": "Wrong setup code",
