@@ -195,3 +195,24 @@ def test_passkey_error_only_returns_known_messages(client, monkeypatch):
     r = client.post("/login/passkey", json={"token": "x", "credential": {}})
     assert r.status_code == 401
     assert r.json() == {"error": passkeys.FAILED}
+
+
+def test_local_target_rejects_foreign_and_control_char_urls():
+    from app.web import _local_target
+
+    for ok in ("/", "/history", "/p/42?tab=1#history", "/settings?saved=1"):
+        assert _local_target(ok) == ok
+    for bad in (
+        "",
+        "https://evil.example/path",
+        "http://evil.example",
+        "//evil.example",
+        "///evil.example",
+        "/\\evil.example",
+        "/\t/evil.example",
+        "/\n/evil.example",
+        "/history\r\nLocation: https://evil.example",
+        "javascript:alert(1)",
+        "evil.example/path",
+    ):
+        assert _local_target(bad) == "/", bad
