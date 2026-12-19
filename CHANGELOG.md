@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- **Cleaner print history layout:** on project pages the print history now sits directly below the files in the main column instead of at the bottom of the narrow sidebar, with a more compact notes field in the sidebar. On both project pages and `/history`, timelapses are shown as a play badge, printer filament dots align cleanly, and actions sit in their own right-hand column.
+- **Cleaner print history layout:** on project pages the print history now sits directly below the files in the main column instead of at the bottom of the narrow sidebar, with a more compact notes field in the sidebar. On both project pages and `/history`, timelapses are shown as a play-icon link, printer filament dots align cleanly, and actions sit in their own right-hand column.
 
 ## 1.11.0
 
