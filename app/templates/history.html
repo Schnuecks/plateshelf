@@ -14,6 +14,7 @@
   {% if request.query_params.get('job_deleted') %}<p class="flash" role="status">{{ _('Druck aus dem Verlauf entfernt.') }}</p>{% endif %}
   {% if request.query_params.get('jobs_deleted') %}<p class="flash" role="status">{{ ngettext('{n} Druck aus dem Verlauf entfernt.', '{n} Drucke aus dem Verlauf entfernt.', request.query_params.get('jobs_deleted')|int(0)) }}</p>{% endif %}
   {% if request.query_params.get('job_assigned') %}<p class="flash" role="status">{{ _('Druck zugeordnet.') }}</p>{% endif %}
+  {% if request.query_params.get('timelapse_deleted') %}<p class="flash" role="status">{{ _('Zeitraffer gelöscht.') }}</p>{% endif %}
   {% if without_file %}
   <div class="notice notice-warn" role="status">
     <p><strong>{{ ngettext('{n} Druck ohne Datei', '{n} Drucke ohne Datei', without_file) }}</strong></p>
@@ -73,6 +74,7 @@
         <td class="nowrap job-start">{{ j.started|datetime }}</td>
         <td>{% if j.project_id %}<a href="/p/{{ j.project_id }}">{{ j.project_name }}</a>{% else %}{{ (j.remote_name or '–').split('/')[-1] }}{% endif %}
           {% if j.no_file %}<span class="job-nofile">{{ _('Keine Datei') }}</span>{% endif %}
+          {% if j.timelapse %}<a class="job-timelapse" href="/history/{{ j.id }}/timelapse?next={{ current_url(request)|urlencode }}">{{ _('Zeitraffer') }}</a>{% endif %}
           {% if editable %}<a class="job-assign" href="/history/{{ j.id }}/assign?next={{ current_url(request)|urlencode }}">{{ _('Zuordnen') }}</a>{% endif %}</td>
         <td class="job-printer">{{ j.printer_name }} {{ job_filament(j) }}</td>
         <td class="r nowrap">{% if j.ended and j.started %}{{ (j.duration_s or (j.ended - j.started))|duration }}{% else %}–{% endif %}</td>

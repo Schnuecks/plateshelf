@@ -21,7 +21,7 @@ from fastapi.responses import FileResponse, RedirectResponse
 from starlette.background import BackgroundTask
 
 from . import gcode_file, i18n, photos, print_history, print_send, printer_import, render, statistics, store, \
-    trash
+    timelapses, trash
 from .i18n import fmt_date, fmt_num, gettext as _
 from .projects import _key_settings, file_stamp, load_projects, natural_key
 from .web import JOB_STATUSES, ONE_YEAR, STATUSES, _local_target, can_edit, templates
@@ -379,6 +379,52 @@ def history_note(job_id: int, note: str = Form(""), rating: str = Form(""), next
         raise HTTPException(404, _("Druck nicht gefunden")) from None
     target = _local_target(next.split("#")[0])
     return RedirectResponse(target + ("#history" if target.startswith("/p/") else ""), status_code=303)
+
+
+def _job_timelapse(job_id: int) -> tuple[dict, Path]:
+    job = print_history.get(job_id)
+    if not job or job.get("hidden"):
+        raise HTTPException(404, _("Druck nicht gefunden"))
+    path = timelapses.path_of(job.get("timelapse"))
+    if not path:
+        raise HTTPException(404, _("Zeitraffer nicht gefunden"))
+    return job, path
+
+
+@router.get("/history/{job_id}/timelapse")
+def history_timelapse_page(request: Request, job_id: int, next: str = "/history"):
+    job, path = _job_timelapse(job_id)
+    name = job["timelapse"]
+    return templates.TemplateResponse(request, "timelapse.html", {
+        "job": job, "next": _local_target(next),
+        "file_size": path.stat().st_size,
+        "is_avi": name.lower().endswith(".avi"),
+        "editable": can_edit(request),
+    })
+
+
+@router.get("/timelapse/{job_id}")
+def timelapse_file(job_id: int, download: int = 0):
+    job, path = _job_timelapse(job_id)
+    name = job["timelapse"]
+    ext = path.suffix.lower()
+    if download:
+        base = re.sub(r'[<>:"/\\|?*\x00-\x1f]+', "_",
+                      (job.get("project_name") or job.get("remote_name") or f"timelapse-{job_id}").strip()).strip(" .")
+        return FileResponse(path, filename=f"{base or f'timelapse-{job_id}'}{ext}",
+                            media_type=timelapses.media_type(name))
+    return FileResponse(path, media_type=timelapses.media_type(name))
+
+
+@router.post("/history/{job_id}/timelapse/delete")
+def history_timelapse_delete(job_id: int, next: str = Form("/history")):
+    job = print_history.get(job_id)
+    if not job or job.get("hidden"):
+        raise HTTPException(404, _("Druck nicht gefunden"))
+    timelapses.delete_for_job(job_id)
+    target = _local_target(next.split("#")[0])
+    return RedirectResponse(target + ("&" if "?" in target else "?") + "timelapse_deleted=1"
+                            + ("#history" if target.startswith("/p/") else ""), status_code=303)
 
 
 def _safe_url(value: str) -> str:

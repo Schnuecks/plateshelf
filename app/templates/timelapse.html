@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% block title %}{{ _('Zeitraffer') }} – {{ APP_NAME }}{% endblock %}
+{% block back %}<a class="nav-back" href="{{ next }}" data-back>{{ _('Zurück') }}</a>{% endblock %}
+
+{% block main %}
+<section class="account-page timelapse-page">
+  <h1>{{ _('Zeitraffer') }}</h1>
+  <dl class="assign-facts">
+    <div><dt>{{ _('Projekt') }}</dt><dd>{% if job.project_id %}<a href="/p/{{ job.project_id }}">{{ job.project_name }}</a>{% else %}{{ (job.remote_name or '–').split('/')[-1] }}{% endif %}</dd></div>
+    <div><dt>{{ _('Start') }}</dt><dd>{{ job.started|datetime }}</dd></div>
+    <div><dt>{{ _('Drucker') }}</dt><dd>{{ job.printer_name }}</dd></div>
+    <div><dt>{{ _('Dateigröße') }}</dt><dd>{{ (file_size / 1048576)|num(1, 'MB') }}</dd></div>
+  </dl>
+
+  <div class="timelapse-player">
+    {% if not is_avi %}
+    <video controls preload="metadata" playsinline src="/timelapse/{{ job.id }}"></video>
+    {% else %}
+    <div class="mjpeg-player" data-mjpeg-avi="/timelapse/{{ job.id }}"
+         data-play="{{ _('Abspielen') }}" data-pause="{{ _('Anhalten') }}">
+      <canvas class="mjpeg-canvas" hidden></canvas>
+      <div class="mjpeg-controls" hidden>
+        <button type="button" class="quiet" data-mjpeg-toggle>{{ _('Abspielen') }}</button>
+        <input type="range" min="0" max="0" value="0" data-mjpeg-seek aria-label="{{ _('Position im Video') }}">
+        <span class="hint nowrap" data-mjpeg-time>0:00 / 0:00</span>
+      </div>
+      <p class="hint" data-mjpeg-status>{{ _('Zeitraffer wird geladen…') }}</p>
+      <p class="hint" data-mjpeg-fallback hidden>{{ _('Dieses AVI-Video lässt sich im Browser nicht direkt abspielen. Du kannst es unten herunterladen.') }}</p>
+    </div>
+    <script src="/static/timelapse.js?v={{ ASSET_V }}" defer></script>
+    {% endif %}
+  </div>
+
+  <div class="section-foot timelapse-actions">
+    <a class="button" href="/timelapse/{{ job.id }}?download=1">{{ _('Herunterladen') }}</a>
+    {% if editable %}
+    <form method="post" action="/history/{{ job.id }}/timelapse/delete"
+          data-confirm="{{ _('Diesen Zeitraffer löschen? Der Druck im Verlauf bleibt erhalten.') }}">
+      <input type="hidden" name="next" value="{{ next }}">
+      <button type="submit" class="danger-quiet">{{ _('Zeitraffer löschen') }}</button>
+    </form>
+    {% endif %}
+  </div>
+</section>
+{% endblock %}
