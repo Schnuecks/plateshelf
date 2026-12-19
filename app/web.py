@@ -6,6 +6,7 @@ from __future__ import annotations
 import os
 import time
 from pathlib import Path
+from urllib.parse import urlparse
 
 from fastapi import Request
 from fastapi.templating import Jinja2Templates
@@ -135,8 +136,14 @@ def device_label(agent: str | None) -> str:
 
 
 def _local_target(target: str) -> str:
-    """Only paths of this site as the target after login, no foreign addresses."""
-    return target if target.startswith("/") and not target.startswith("//") and "\\" not in target else "/"
+    """Only paths of this site as the target after redirects, no foreign addresses."""
+    if not target or "\\" in target or any(ord(c) < 32 or ord(c) == 127 for c in target):
+        return "/"
+    clean = target.replace("\\", "")
+    parsed = urlparse(clean)
+    if not parsed.netloc and not parsed.scheme and clean.startswith("/") and not clean.startswith("//"):
+        return clean
+    return "/"
 
 
 def current_theme(request: Request) -> str:
