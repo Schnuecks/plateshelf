@@ -224,3 +224,20 @@ Platte per MQTT. Der Druck erscheint danach wie jeder andere im Druckverlauf.
 - Neuere Bambu-Firmware nimmt Startbefehle von anderen Programmen nur im **LAN-Modus mit
   Entwicklermodus** an.
 - Prusa, Klipper und OctoPrint werden noch nicht unterstützt.
+
+## Zeitraffer (Bambu Lab)
+
+PlateShelf kann fertige Zeitraffer-Videos von Bambu-Lab-Druckern (`/timelapse/` per FTPS) in den
+Bibliotheksordner `.timelapses/` holen und direkt am jeweiligen Druck im Verlauf sowie auf der
+Projektseite verknüpfen.
+
+Das ist **standardmäßig aus**. Einschalten unter **Einstellungen → Druckverlauf → Zeitraffer**
+(oder mit `TIMELAPSE_IMPORT=true`).
+
+- **Nur lesend auf dem Drucker:** PlateShelf löscht keine Videos auf dem Drucker.
+- **Nur neue Drucke:** Beim ersten Abgleich nach dem Einschalten merkt sich PlateShelf bereits
+  vorhandene Videos auf dem Drucker, sodass keine Altbestände nachgeladen werden.
+- **Speicherlimit:** Über ein optionales Limit in MB werden älteste lokale Zeitraffer automatisch
+  entfernt; die Drucke im Verlauf bleiben erhalten.
+- **Wiedergabe:** `.mp4`-Videos laufen direkt im Browser; MJPEG-`.avi`-Videos (etwa von P1/A1)
+  werden über einen eingebauten Canvas-Player abgespielt, mit Download-Link als Rückfall.
