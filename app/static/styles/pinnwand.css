@@ -153,7 +153,7 @@ main { padding-top: 2rem; }
 .notice, .trash-item, .about-page section, .login-form, .bulk-bar, .flash, .viewer-panel {
   background: var(--surface); color: var(--paper-ink); border: 0; border-radius: 1px;
   box-shadow: 0 16px 22px -14px rgb(0 0 0 / .55), 0 1px 2px rgb(0 0 0 / .2); }
-:is(.file, .edit, .project-strip, .designer, .photos-own, .settings-section, .chart-card) :is(.hint, .file-sub, .strip-sub, dt, .muted) { color: var(--muted); }
+:is(.file, .edit, .project-strip, .designer, .photos-own, .job-list, .settings-section, .chart-card) :is(.hint, .file-sub, .strip-sub, dt, .muted) { color: var(--muted); }
 /* Only what hangs directly on the board gets the board's text colour, everything else is on paper */
 .origin, .history-page > h1, .history-page > .hint, .settings-page > h1, .trash-head, .trash-page > .hint, .account-page > h1,
 .account-page > .hint, .about-head, .upload > h1, .empty, .more-projects, .page-tabs a, .tags + p, .viewer-title, .site-footer,

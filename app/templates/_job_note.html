@@ -1,10 +1,10 @@
 {# Note and rating for a print, in the history and on the project page #}
 {% macro job_note(j, request) -%}
-<span class="job-note-view">
+{% if j.rating or j.note %}<span class="job-note-view">
   {%- if j.rating == 1 %}<span class="job-rating is-good" role="img" aria-label="{{ _('Gelungen') }}" title="{{ _('Gelungen') }}">👍</span>
   {%- elif j.rating == -1 %}<span class="job-rating is-bad" role="img" aria-label="{{ _('Misslungen') }}" title="{{ _('Misslungen') }}">👎</span>{% endif %}
   {%- if j.note %} <span class="job-note">{{ j.note }}</span>{% endif -%}
-</span>
+</span>{% endif %}
 {% if can_edit(request) %}
 <details class="job-note-edit">
   <summary>{{ _('Notiz bearbeiten') if j.note or j.rating else _('Notiz') }}</summary>
