@@ -262,6 +262,7 @@
  "Es muss mindestens ein Admin bleiben.": "Debe quedar al menos un administrador.",
  "Es wurde nichts gespeichert:": "No se ha guardado nada:",
  "Externe Spule": "Bobina externa",
+ "FTPS-Verbindung vom Drucker abgelehnt (zu viele Verbindungen) – Drucker ggf. neu starten ({detail})": "La impresora rechazó la conexión FTPS (demasiadas conexiones); reiniciar la impresora puede ayudar ({detail})",
  "Fach am Drucker": "Ranura en la impresora",
  "Fach für Filament {n}": "Ranura para el filamento {n}",
  "Falscher Einrichtungscode": "Código de configuración incorrecto",

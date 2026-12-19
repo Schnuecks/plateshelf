@@ -262,6 +262,7 @@
  "Es muss mindestens ein Admin bleiben.": "Er moet minstens één beheerder overblijven.",
  "Es wurde nichts gespeichert:": "Er is niets opgeslagen:",
  "Externe Spule": "Externe spoel",
+ "FTPS-Verbindung vom Drucker abgelehnt (zu viele Verbindungen) – Drucker ggf. neu starten ({detail})": "FTPS-verbinding geweigerd door de printer (te veel verbindingen) – de printer opnieuw opstarten kan helpen ({detail})",
  "Fach am Drucker": "Slot op de printer",
  "Fach für Filament {n}": "Slot voor filament {n}",
  "Falscher Einrichtungscode": "Verkeerde installatiecode",
