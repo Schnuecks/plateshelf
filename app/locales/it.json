@@ -262,6 +262,7 @@
  "Es muss mindestens ein Admin bleiben.": "Deve rimanere almeno un amministratore.",
  "Es wurde nichts gespeichert:": "Non è stato salvato nulla:",
  "Externe Spule": "Bobina esterna",
+ "FTPS-Verbindung vom Drucker abgelehnt (zu viele Verbindungen) – Drucker ggf. neu starten ({detail})": "Connessione FTPS rifiutata dalla stampante (troppe connessioni): riavviare la stampante può aiutare ({detail})",
  "Fach am Drucker": "Slot sulla stampante",
  "Fach für Filament {n}": "Slot per il filamento {n}",
  "Falscher Einrichtungscode": "Codice di configurazione errato",

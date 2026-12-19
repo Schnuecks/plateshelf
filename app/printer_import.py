@@ -71,6 +71,19 @@ _lock = threading.Lock()
 _wakeup = threading.Event()
 
 
+def _read_ftp_plaintext_banner(host: str, port: int, timeout: float = 2.0) -> str:
+    """Read a plaintext FTP error line (e.g. '421 Too many connections') when implicit TLS fails."""
+    if not host or not port:
+        return ""
+    try:
+        with socket.create_connection((host, port), timeout=timeout) as raw:
+            raw.settimeout(timeout)
+            data = raw.recv(256)
+    except OSError:
+        return ""
+    return data.decode("utf-8", errors="replace").splitlines()[0].strip() if data else ""
+
+
 class ImplicitFTPS(ftplib.FTP_TLS):
     """FTP over implicit TLS (port 990), as used by Bambu printers.
 
@@ -93,7 +106,22 @@ class ImplicitFTPS(ftplib.FTP_TLS):
     @sock.setter
     def sock(self, value):
         if value is not None and not isinstance(value, ssl.SSLSocket):
-            value = self.context.wrap_socket(value, server_hostname=self.host)
+            try:
+                value = self.context.wrap_socket(value, server_hostname=self.host)
+            except ssl.SSLError as exc:
+                value.close()
+                if getattr(exc, "reason", "") == "WRONG_VERSION_NUMBER":
+                    # Some printers (e.g. Bambu vsftpd) send a plaintext "421 Too many connections"
+                    # before the TLS handshake, which OpenSSL reports as WRONG_VERSION_NUMBER.
+                    banner = _read_ftp_plaintext_banner(self.host, self.port)
+                    if banner.startswith("4"):
+                        raise ftplib.error_temp(banner) from exc
+                    if banner.startswith("5"):
+                        raise ftplib.error_perm(banner) from exc
+                raise
+            except Exception:
+                value.close()
+                raise
         self._sock = value
 
     def ntransfercmd(self, cmd, rest=None):
@@ -144,9 +172,13 @@ _last_resync = 0.0
 
 
 def _probe_target(printer: dict) -> tuple[str, int]:
-    """Host and port for the quick reachability check: FTPS for Bambu, otherwise the HTTP interface."""
+    """Host and port for the quick reachability check: MQTT (8883) for Bambu, otherwise HTTP.
+
+    Probing Bambu's FTPS port 990 with raw TCP connects without a TLS handshake can leave
+    stale connection slots in the printer's vsftpd (leading to 421 Too many connections).
+    """
     if printer.get("kind", "bambu") == "bambu":
-        return printer["ip"].strip(), 990
+        return printer["ip"].strip(), 8883
     parts = urllib.parse.urlsplit(printer_url(printer["kind"], printer["ip"]))
     return parts.hostname or "", parts.port or (443 if parts.scheme == "https" else 80)
 
@@ -829,6 +861,14 @@ def sync_printer(printer: dict, connect=None) -> dict:
             source = FtpSource(source)
     except ftplib.error_perm as exc:
         auth_failed(exc)
+        return result
+    except ftplib.error_temp as exc:
+        detail = str(exc).strip()
+        if "421" in detail or "too many connections" in detail.lower():
+            fail("FTPS-Verbindung vom Drucker abgelehnt (zu viele Verbindungen) – Drucker ggf. neu starten ({detail})",
+                 detail=detail)
+        else:
+            fail("Fehler beim Abrufen ({detail})", detail=detail)
         return result
     except (TimeoutError, OSError, ftplib.Error) as exc:
         unreachable(exc)
