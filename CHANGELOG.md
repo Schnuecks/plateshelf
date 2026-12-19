@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Cleaner print history layout:** on project pages the print history now sits directly below the files in the main column instead of at the bottom of the narrow sidebar, with a more compact notes field in the sidebar. On both project pages and `/history`, timelapses are shown as a play badge, printer filament dots align cleanly, and actions sit in their own right-hand column.
+
 ## 1.11.0
 
 - **Timelapse videos for completed Bambu Lab prints (opt-in):** under Settings → Print history → Timelapse (or `TIMELAPSE_IMPORT=true`), PlateShelf can fetch newly recorded `.mp4`/`.avi` timelapses from `/timelapse/` after completed prints into `.timelapses/` in the library (read-only on the printer, skipping pre-existing videos). Shows storage usage, supports an optional local MB limit that trims the oldest timelapses automatically, and links each video in the history and on project pages with a native `<video>` player for `.mp4`, a built-in MJPEG canvas player for `.avi`, download, and local deletion. Database schema 12.

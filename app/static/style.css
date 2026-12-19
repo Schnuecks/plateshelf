@@ -242,7 +242,8 @@ main { padding: clamp(1rem, 3vw, 2rem); max-width: 1500px; margin: 0 auto; }
 .job-note { color: var(--ink); }
 .job-rating { font-size: .95rem; }
 .job-note-edit { border: 0; padding: 0; }
-.job-note-edit > summary { cursor: pointer; font-size: .8rem; color: var(--accent); list-style: none; display: inline-block; }
+.job-note-edit > summary { cursor: pointer; font-size: .8rem; color: var(--muted); list-style: none; display: inline-block; }
+.job-note-edit > summary:hover, .job-note-edit > summary:focus-visible, .job-note-edit[open] > summary { color: var(--accent); }
 .job-note-edit > summary::-webkit-details-marker { display: none; }
 .job-note-form { display: grid; gap: .5rem; margin-top: .4rem; max-width: 26rem; }
 .job-note-form label { display: grid; gap: .25rem; font-size: .85rem; font-weight: 500; }
@@ -251,8 +252,8 @@ main { padding: clamp(1rem, 3vw, 2rem); max-width: 1500px; margin: 0 auto; }
 .rating-choice { border: 0; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: .25rem 1rem; }
 .rating-choice legend { font-size: .85rem; font-weight: 500; padding: 0; margin-bottom: .25rem; }
 .rating-choice label { display: flex; align-items: center; gap: .3rem; font-weight: 400; }
-.job-note-line { grid-column: 1 / -1; font-size: .85rem; }
-.job-note-cell { min-width: 10rem; font-size: .88rem; }
+.job-note-line { margin-top: .25rem; font-size: .85rem; display: flex; flex-wrap: wrap; align-items: baseline; gap: .2rem .6rem; }
+.job-note-cell { min-width: 0; max-width: 20rem; font-size: .86rem; }
 .card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; position: relative; }
 /* Multi-project selection: appears on hover, on touch devices and once something is selected */
 .card-select { position: absolute; top: .45rem; right: .45rem; z-index: 2; display: grid; place-items: center;
@@ -859,12 +860,18 @@ a.icon-btn { text-decoration: none; }
 .history-page > .hint { margin: 0 0 1.25rem; font-size: .9rem; }
 .table-scroll { overflow-x: auto; max-width: 100%; position: relative; }
 .history-table { width: 100%; border-collapse: collapse; font-size: .92rem; }
-.history-table th, .history-table td { text-align: left; padding: .45rem .6rem; border-bottom: 1px solid var(--line); vertical-align: baseline; }
+.history-table th, .history-table td { text-align: left; padding: .5rem .6rem; border-bottom: 1px solid var(--line); vertical-align: middle; }
 .history-table th { font-weight: 600; color: var(--muted); font-size: .8rem; }
 .history-table .r { text-align: right; }
 .history-table .nowrap { white-space: nowrap; }
 .history-table .job-select { width: 1.5rem; padding-right: 0; }
 .history-table .job-select input { margin: 0; }
+.history-table .job-start { color: var(--muted); font-variant-numeric: tabular-nums; }
+.history-table .job-project { font-weight: 500; }
+.history-table .job-actions-cell { white-space: nowrap; }
+.history-table .job-actions { display: inline-flex; align-items: center; justify-content: flex-end; gap: .5rem; }
+.job-printer-wrap, .job-printer-inline { display: inline-flex; align-items: center; gap: .4rem; flex-wrap: wrap; }
+.job-printer-wrap .job-fil, .job-printer-inline .job-fil { margin: 0; }
 .history-filters { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .75rem; margin: 0 0 1rem; }
 .history-filters select { min-width: 0; max-width: 100%; }
 @media (max-width: 40rem) {
@@ -883,16 +890,18 @@ a.job-live-link:hover { text-decoration-style: solid; }
 .job-running { color: var(--ink); }
 .job-cancelled { color: var(--muted); }
 .job-failed { color: var(--warn); }
-.job-list h2 { font: var(--h-side); margin: 0 0 .5rem; }
+.job-list-head { display: flex; align-items: baseline; justify-content: space-between; gap: .75rem; margin-bottom: .5rem; }
+.job-list h2 { font: var(--h-side); margin: 0; }
 .job-list ul { list-style: none; padding: 0; margin: 0; }
-.job-list li { display: grid; grid-template-columns: auto 1fr; gap: 0 .6rem; padding: .35rem 0; border-bottom: 1px solid var(--line); }
-.job-list .job-when { text-align: right; font-size: .85rem; }
-.job-list .job-sub { grid-column: 1 / -1; color: var(--muted); font-size: .8rem; overflow-wrap: anywhere; }
+.job-list li { padding: .55rem 0; border-bottom: 1px solid var(--line); }
+.job-list .job-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .35rem .85rem; }
+.job-list .job-main { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .75rem; min-width: 0; font-size: .88rem; }
+.job-list .job-when { font-variant-numeric: tabular-nums; }
+.job-list .job-printer-inline, .job-list .job-dur, .job-list .job-file { color: var(--muted); font-size: .84rem; }
+.job-list .job-file { overflow-wrap: anywhere; }
+.job-list .job-actions { display: inline-flex; align-items: center; gap: .5rem; flex: none; margin-left: auto; }
 .job-list .nowrap { white-space: nowrap; }
-.job-list li { grid-template-columns: auto 1fr auto; }
-.job-list .job-sub { grid-column: 1 / -1; }
-.job-delete { margin: 0; display: inline; }
-.job-list .job-delete { grid-column: 3; grid-row: 1; }
+.job-delete { margin: 0; display: inline-flex; align-items: center; }
 .icon-quiet { background: none; border: 0; color: var(--muted); font-size: 1.1rem; line-height: 1; padding: 0 .25rem;
   cursor: pointer; }
 .icon-quiet:hover, .icon-quiet:focus-visible { color: var(--warn); }
@@ -961,8 +970,15 @@ a.job-live-link:hover { text-decoration-style: solid; }
 /* Assigning a print by hand */
 .job-nofile { display: inline-block; margin-left: .35rem; font-size: .75rem; font-weight: 600; padding: .05rem .45rem;
   border-radius: 3px; background: var(--bg); color: var(--warn); white-space: nowrap; }
-.job-assign, .job-timelapse { font-size: .8rem; margin-left: .35rem; white-space: nowrap; }
-.job-sub .job-assign, .job-sub .job-timelapse { margin-left: 0; }
+.job-assign { font-size: .8rem; color: var(--muted); text-decoration: none; white-space: nowrap; }
+.job-assign:hover, .job-assign:focus-visible { color: var(--accent); text-decoration: underline; }
+.job-assign.is-needed { color: var(--warn); font-weight: 600; text-decoration: underline; }
+.job-timelapse { display: inline-flex; align-items: center; gap: .3rem; padding: .15rem .55rem; border-radius: 999px;
+  font-size: .78rem; font-weight: 600; white-space: nowrap; text-decoration: none; color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); }
+.job-timelapse:hover, .job-timelapse:focus-visible { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.job-timelapse svg { width: .7rem; height: .7rem; flex: none; fill: currentColor; }
 .assign-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); gap: .6rem 1.5rem; margin: 0; }
 .assign-facts dt { color: var(--muted); font-size: .85rem; }
 .assign-facts dd { margin: .1rem 0 0; overflow-wrap: anywhere; }

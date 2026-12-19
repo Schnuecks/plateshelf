@@ -178,6 +178,8 @@ main { padding-top: 1.8rem; }
   border: var(--bw) solid var(--stroke); border-radius: 18px; box-shadow: 6px 6px 0 var(--shadow); }
 .live-print { border: var(--bw) solid var(--stroke); background: var(--mint); color: #1D1236; font-weight: 700; }
 .live-dot { background: var(--pink); border: 2px solid var(--stroke); width: .7rem; height: .7rem; }
+.job-timelapse { background: var(--mint); color: #1D1236; border: 2px solid var(--stroke); box-shadow: 2px 2px 0 var(--shadow); font-weight: 800; }
+.job-timelapse:hover, .job-timelapse:focus-visible { background: var(--yellow); color: #1D1236; border-color: var(--stroke); }
 
 .history-page h1, .settings-page h1, .trash-head h1, .account-page h1, .upload h1 { font: 900 2.2rem/1.05 var(--display); letter-spacing: -.03em; }
 .page-tabs { border: 0; gap: .6rem; }
