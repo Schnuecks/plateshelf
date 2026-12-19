@@ -402,6 +402,20 @@ def parse_listing(lines: list[str], sliced_3mf: bool = False) -> list[dict]:
     return out
 
 
+def parse_timelapse_listing(lines: list[str]) -> list[dict]:
+    """Timelapse video files (.mp4, .avi) from a Unix-style FTP LIST."""
+    from . import timelapses
+    out = []
+    for line in lines:
+        m = _LIST_RE.match(line.strip())
+        if not m or m["type"] != "-":
+            continue
+        name = m["name"].strip()
+        if timelapses.is_timelapse_name(name):
+            out.append({"name": name, "size": int(m["size"]), "date": " ".join(m["date"].split())})
+    return out
+
+
 def same_date(stored: str | None, listed: str) -> bool:
     """Same date, even if the file list now shows the year instead of the time.
 
@@ -531,6 +545,7 @@ class FtpSource:
     # What Bambu Studio or the cloud sends for printing is stored in /cache by the P1 and A1 series
     # (as a sliced .3mf, next to unpacked G-code and .bbl, which are not needed)
     CACHE = "cache"
+    TIMELAPSE = "timelapse"
 
     def list(self) -> list[dict]:
         lines: list[str] = []
@@ -547,6 +562,17 @@ class FtpSource:
 
     def fetch(self, name: str, fh) -> None:
         self.ftp.retrbinary(f"RETR /{name}", fh.write, blocksize=256 * 1024)
+
+    def list_timelapses(self) -> list[dict]:
+        lines: list[str] = []
+        try:
+            self.ftp.retrlines(f"LIST /{self.TIMELAPSE}", lines.append)
+        except ftplib.error_perm:
+            return []
+        return parse_timelapse_listing(lines)
+
+    def fetch_timelapse(self, name: str, fh) -> None:
+        self.ftp.retrbinary(f"RETR /{self.TIMELAPSE}/{name}", fh.write, blocksize=256 * 1024)
 
     def close(self) -> None:
         try:
@@ -630,6 +656,14 @@ class BambuSource:
         if self.ftp_source is None:
             raise OSError(f"unbekannte Datei: {name}")
         self.ftp_source.fetch(name, fh)
+
+    def list_timelapses(self) -> list[dict]:
+        return self.ftp_source.list_timelapses() if self.ftp_source is not None else []
+
+    def fetch_timelapse(self, name: str, fh) -> None:
+        if self.ftp_source is None:
+            raise OSError(f"unbekannter Zeitraffer: {name}")
+        self.ftp_source.fetch_timelapse(name, fh)
 
     def close(self) -> None:
         try:
@@ -948,6 +982,8 @@ def sync_printer(printer: dict, connect=None) -> dict:
                 )
             result["updated" if prev else "new"] += 1
             log.info("%s: %s übernommen", printer["name"], f["name"])
+        from . import timelapses
+        result["timelapses"] = timelapses.sync_for_printer(printer, source)
         result["ok"] = True
     except (TimeoutError, OSError, ftplib.Error) as exc:
         fail("Fehler beim Abrufen ({detail})", detail=f"{exc.__class__.__name__}: {exc}")

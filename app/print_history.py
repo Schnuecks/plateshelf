@@ -251,10 +251,14 @@ def record(printer: dict, job_key: str, status: str, *, remote_name: str | None 
         job = con.execute("SELECT * FROM print_jobs WHERE printer = ? AND job_key = ?",
                           (printer["id"], job_key)).fetchone()
         _apply_project_status(con, job)
+    just_completed = status == "completed" and (not row or row["status"] != "completed")
     if not row and not local and status == "running" and remote_name:
         # New print of a file that is not in the library yet: fetch it right away so the print is
         # matched to its project (otherwise only at the next sync, up to 10 minutes)
         printer_import.request_sync()
+    if just_completed:
+        from . import timelapses
+        timelapses.schedule_fetch(printer["id"])
 
 
 def delete(job_id: int) -> None:
@@ -264,23 +268,27 @@ def delete(job_id: int) -> None:
     again on the next poll. If it had set the project status to "gedruckt" and no
     other finished print of the project remains, the status is reverted.
     """
+    timelapse_name = None
     with _lock, store.connect() as con:
         job = con.execute("SELECT * FROM print_jobs WHERE id = ?", (job_id,)).fetchone()
         if not job:
             raise KeyError(job_id)
-        con.execute("UPDATE print_jobs SET hidden = 1 WHERE id = ?", (job_id,))
-        if not (job["applied"] and job["local_path"]):
-            return
-        project = con.execute("SELECT project_id FROM files WHERE path = ? AND missing = 0",
-                              (job["local_path"],)).fetchone()
-        if not project:
-            return
-        others = con.execute(
-            """SELECT COUNT(*) FROM print_jobs j JOIN files f ON f.path = j.local_path AND f.missing = 0
-               WHERE f.project_id = ? AND j.status = 'completed' AND j.hidden = 0""", (project[0],)).fetchone()[0]
-        if not others:
-            con.execute("UPDATE projects SET status = '', updated = ? WHERE id = ? AND status = 'gedruckt'",
-                        (time.time(), project[0]))
+        timelapse_name = job["timelapse"]
+        con.execute("UPDATE print_jobs SET hidden = 1, timelapse = NULL WHERE id = ?", (job_id,))
+        if job["applied"] and job["local_path"]:
+            project = con.execute("SELECT project_id FROM files WHERE path = ? AND missing = 0",
+                                  (job["local_path"],)).fetchone()
+            if project:
+                others = con.execute(
+                    """SELECT COUNT(*) FROM print_jobs j JOIN files f ON f.path = j.local_path AND f.missing = 0
+                       WHERE f.project_id = ? AND j.status = 'completed' AND j.hidden = 0""", (project[0],)).fetchone()[0]
+                if not others:
+                    con.execute("UPDATE projects SET status = '', updated = ? WHERE id = ? AND status = 'gedruckt'",
+                                (time.time(), project[0]))
+    if timelapse_name:
+        from . import timelapses
+        if path := timelapses.path_of(timelapse_name):
+            path.unlink(missing_ok=True)
 
 
 LIVE_MAX_AGE = 30 * 60  # without a report for 30 minutes a print no longer counts as live

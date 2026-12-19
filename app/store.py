@@ -107,9 +107,17 @@ CREATE TABLE IF NOT EXISTS print_jobs (
     manual INTEGER NOT NULL DEFAULT 0,   -- file assigned by hand: never changed automatically
     filaments_json TEXT,            -- filament actually loaded per slicer slot (Bambu: AMS mapping)
     layer INTEGER,                  -- current layer (1-based) while printing, if the printer reports it
+    timelapse TEXT,                 -- local filename in .timelapses/ (e.g. job_42.mp4)
     UNIQUE (printer, job_key)
 );
 CREATE INDEX IF NOT EXISTS idx_jobs_path ON print_jobs(local_path);
+CREATE TABLE IF NOT EXISTS printer_timelapses (
+    printer TEXT NOT NULL,
+    remote_name TEXT NOT NULL,      -- '' marks that the initial baseline snapshot was taken
+    job_id INTEGER,
+    seen REAL NOT NULL,
+    PRIMARY KEY (printer, remote_name)
+);
 -- Direktimport, siehe printer_import.py
 CREATE TABLE IF NOT EXISTS printer_imports (
     local_path TEXT PRIMARY KEY,
@@ -258,7 +266,7 @@ def _ensure_autoincrement(con: sqlite3.Connection, table: str) -> None:
     log.info("Tabelle %s auf fortlaufende IDs umgestellt", table)
 
 
-SCHEMA_VERSION = 11  # 1 = state of 0.7.9; later changes as steps in MIGRATIONS
+SCHEMA_VERSION = 12  # 1 = state of 0.7.9; later changes as steps in MIGRATIONS
 
 
 def _add_column(table: str, column: str, decl: str):
@@ -281,6 +289,7 @@ MIGRATIONS: dict = {
     11: lambda con: con.execute(
         "INSERT OR IGNORE INTO settings (key, value) VALUES ('waehrung', ?)", (DEFAULT_CURRENCY,),
     ),  # keep € on existing databases when first-run currency detection is enabled
+    12: _add_column("print_jobs", "timelapse", "TEXT"),  # fetched timelapse video per print
 }
 
 

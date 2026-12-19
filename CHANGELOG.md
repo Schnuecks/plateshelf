@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Timelapse videos for completed Bambu Lab prints (opt-in):** under Settings → Print history → Timelapse (or `TIMELAPSE_IMPORT=true`), PlateShelf can fetch newly recorded `.mp4`/`.avi` timelapses from `/timelapse/` after completed prints into `.timelapses/` in the library (read-only on the printer, skipping pre-existing videos). Shows storage usage, supports an optional local MB limit that trims the oldest timelapses automatically, and links each video in the history and on project pages with a native `<video>` player for `.mp4`, a built-in MJPEG canvas player for `.avi`, download, and local deletion. Database schema 12.
 - **Clearer Bambu FTPS error and gentler reachability check:** when a Bambu printer rejects FTPS with a plaintext `421 Too many connections` before the TLS handshake, PlateShelf now reports that clearly instead of showing the printer as switched off (`SSLError`). The reachability probe for Bambu printers now checks MQTT port 8883 instead of opening raw TCP connections to FTPS port 990.
 
 ## 1.10.0

@@ -298,7 +298,7 @@ def _asset_version() -> str:
     """Checksum over CSS/JS: changes with every update so that browsers reload."""
     import hashlib
     h = hashlib.sha1()
-    for name in ("style.css", "app.js", "viewer.js", "geometry.js", "geometry-worker.js",
+    for name in ("style.css", "app.js", "viewer.js", "timelapse.js", "geometry.js", "geometry-worker.js",
                  "styles/bonbon.css", "styles/werkbank.css", "styles/blaupause.css",
                  "styles/pinnwand.css"):
         path = BASE / "static" / name

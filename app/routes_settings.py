@@ -14,7 +14,8 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, RedirectResponse, Response
 from starlette.background import BackgroundTask
 
-from . import auth, backup, crypto, diagnostics, i18n, print_history, print_send, printer_import, render, store
+from . import auth, backup, crypto, diagnostics, i18n, print_history, print_send, printer_import, render, store, \
+    timelapses
 from .i18n import gettext as _
 from .web import APP_VERSION, ONE_YEAR, _local_target, audit, current_user, templates
 
@@ -56,6 +57,7 @@ def _render_settings(request: Request, error: str = "", form_rows: list | None =
     rows = [{"name": pr, "watts": settings.get(f"leistung:{pr}")} for pr in printers]
     price_rules = [{"keyword": k, "price": price, "hits": hits.get(k, 0)}
                    for k, price in sorted(rules, key=lambda r: r[0].lower())]
+    tl_count, tl_bytes = timelapses.usage()
     return templates.TemplateResponse(request, "settings.html", {
         "s": settings, "printers": rows, "defaults": store.SETTING_DEFAULTS, "price_rules": price_rules,
         "events": auth.events() if auth.enabled() else [], "event_days": auth.EVENT_DAYS,
@@ -67,6 +69,9 @@ def _render_settings(request: Request, error: str = "", form_rows: list | None =
         "history_on": print_history.enabled(), "history_env": print_history.env_setting(),
         "send_on": print_send.enabled(), "send_env": print_send.env_setting(),
         "live_on": print_history.live_view_enabled(),
+        "timelapse_on": timelapses.enabled(), "timelapse_env": timelapses.env_setting(),
+        "timelapse_limit_mb": timelapses.limit_mb(),
+        "timelapse_count": tl_count, "timelapse_bytes": tl_bytes,
         "diagnostics": diagnostics.report(APP_VERSION),
         "key": crypto.status(), "plaintext_codes": printer_import.stored_plaintext(), "auth_on": auth.enabled(),
         "users": auth.list_users() if auth.enabled() else [], "tokens": auth.list_tokens(),
@@ -79,6 +84,7 @@ def _render_settings(request: Request, error: str = "", form_rows: list | None =
 
 @router.get("/settings/printers")
 @router.get("/settings/history")
+@router.get("/settings/timelapses")
 @router.get("/settings/users")
 @router.get("/settings/tokens")
 @router.get("/settings/backup/restore")
@@ -204,6 +210,23 @@ def print_send_settings_save(send_enabled: str = Form("")):
     if print_send.env_setting() is None:
         print_send.set_enabled(send_enabled == "1")
     return RedirectResponse("/settings?send=1#history", status_code=303)
+
+
+@router.post("/settings/timelapses")
+def timelapse_settings_save(timelapse_enabled: str = Form(""), limit_mb: str = Form("")):
+    was_on = timelapses.enabled()
+    if timelapses.env_setting() is None:
+        timelapses.set_enabled(timelapse_enabled == "1")
+    raw_limit = limit_mb.strip()
+    if not raw_limit:
+        timelapses.set_limit_mb(None)
+    else:
+        limit = _number(raw_limit, 1, 1_000_000)
+        timelapses.set_limit_mb(int(limit))
+        timelapses.enforce_limit()
+    if not was_on and timelapses.enabled():
+        printer_import.request_sync()  # record baseline of existing videos right away
+    return RedirectResponse("/settings?timelapses=1#timelapses", status_code=303)
 
 
 @router.post("/appearance")

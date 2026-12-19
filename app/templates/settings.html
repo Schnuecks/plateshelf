@@ -277,6 +277,34 @@
           <button type="submit" data-autosubmit-button>{{ _('Einstellung speichern') }}</button>
         </form>
         {% endif %}
+
+        <h3 id="timelapses">{{ _('Zeitraffer') }}</h3>
+        <p class="hint">{{ _('Holt nach fertigen Drucken neue Zeitraffer-Videos von Bambu-Lab-Druckern in den Bibliotheksordner {dir}. Auf dem Drucker wird nichts gelöscht; vorhandene ältere Videos auf dem Drucker bleiben unberührt. Braucht den Druckverlauf.', dir='<code>.timelapses</code>')|safe }}</p>
+        {% if request.query_params.get('timelapses') %}<p class="flash" role="status">{{ _('Gespeichert.') }}</p>{% endif %}
+        {% if timelapse_count %}
+        <p class="hint">{{ ngettext('{n} Zeitraffer-Video gespeichert ({size} belegt).', '{n} Zeitraffer-Videos gespeichert ({size} belegt).', timelapse_count, size=(timelapse_bytes / 1048576)|num(1, 'MB')) }}</p>
+        {% endif %}
+        {% if timelapse_env is not none %}
+        <p class="hint">{{ _('Über die Umgebungsvariable {env} festgelegt: {state}.', env='<code>TIMELAPSE_IMPORT</code>', state=_('eingeschaltet') if timelapse_env else _('ausgeschaltet'))|safe }}</p>
+        {% endif %}
+        <form method="post" action="/settings/timelapses" class="power-form">
+          {% if timelapse_env is none %}
+          <label class="switch">
+            <input type="checkbox" name="timelapse_enabled" value="1" {{ 'checked' if timelapse_on }}>
+            <span class="switch-track" aria-hidden="true"></span>
+            {{ _('Zeitraffer fertiger Drucke holen') }}
+          </label>
+          {% endif %}
+          <div class="field-pair">
+            <label>{{ _('Speicherlimit in MB') }}
+              <input type="text" inputmode="numeric" name="limit_mb"
+                     value="{{ timelapse_limit_mb if timelapse_limit_mb else '' }}"
+                     placeholder="{{ _('unbegrenzt') }}">
+            </label>
+          </div>
+          <p class="hint">{{ _('Wird das Limit überschritten, entfernt {app} automatisch die ältesten lokalen Zeitraffer. Die Drucke im Verlauf bleiben erhalten.', app=APP_NAME) }}</p>
+          <div class="section-foot"><button type="submit">{{ _('Einstellung speichern') }}</button></div>
+        </form>
       </section>
 
       <section class="settings-section" id="users" data-section>
