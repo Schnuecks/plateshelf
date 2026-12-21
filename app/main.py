@@ -152,9 +152,13 @@ async def language_middleware(request: Request, call_next):
             if not auth.has_users():
                 return RedirectResponse("/setup", status_code=303)
             return RedirectResponse(f"/login?next={quote(current_url(request))}", status_code=303)
-        # Scripts: login via HTTP Basic Auth or API token
-        return PlainTextResponse(_("Anmeldung erforderlich."), status_code=401,
-                                 headers={"WWW-Authenticate": f'Basic realm="{APP_NAME}", charset="UTF-8"'})
+        # Scripts: login via HTTP Basic Auth or API token. The Basic challenge only when password
+        # login is allowed and the request is not a fetch from an open page: otherwise the
+        # browser shows its own login dialog over PlateShelf (e.g. on the login page)
+        headers = {}
+        if auth.password_login() and request.headers.get("sec-fetch-mode", "navigate") == "navigate":
+            headers["WWW-Authenticate"] = f'Basic realm="{APP_NAME}", charset="UTF-8"'
+        return PlainTextResponse(_("Anmeldung erforderlich."), status_code=401, headers=headers)
     if not allowed(user["role"], request.method, path):
         return PlainTextResponse(_("Dafür fehlt deinem Konto die Berechtigung."), status_code=403)
     return await call_next(request)
