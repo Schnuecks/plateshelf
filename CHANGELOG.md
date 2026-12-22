@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **No browser login dialog on the login page:** with login enabled, the signed-out login page polled the running prints, and the `401` answer carried a Basic Auth challenge, so browsers showed their own credentials dialog over the page, even with `PASSWORD_LOGIN=off` where it could never succeed (#197). The login page no longer shows or polls running prints, so signed-out visitors also no longer see job, printer or project names in the page source. API requests now only get the `WWW-Authenticate: Basic` challenge when password login is allowed and the request does not come from a script on an open page; scripts, dashboards and the address bar still get it. The running-print poll stops after a `401`, e.g. when a session expires.
+
 ## 1.11.1
 
 - **Cleaner print history layout:** on project pages the print history now sits directly below the files in the main column instead of at the bottom of the narrow sidebar, with a more compact notes field in the sidebar. On both project pages and `/history`, timelapses are shown as a play-icon link, printer filament dots align cleanly, and actions sit in their own right-hand column.

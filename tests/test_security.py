@@ -178,6 +178,36 @@ def test_password_login_off_needs_another_way_in(client, monkeypatch):
     assert client.get("/api/stats", headers={"Authorization": f"Basic {basic}"}).status_code == 401
 
 
+def test_login_page_triggers_no_browser_login_dialog(client, monkeypatch):
+    """Issue #197: the login page polled /api/printing, whose 401 carried a Basic challenge,
+    so browsers showed their own login dialog over it (even with PASSWORD_LOGIN=off)."""
+    from app import print_history
+    monkeypatch.setenv("PRINT_HISTORY", "true")
+    running = [{"id": 1, "printer_name": "P2S", "project_id": 7, "project_name": "Geheimprojekt",
+                "progress": 45, "remaining_s": 600}]
+    monkeypatch.setattr(print_history, "printing_now", lambda: running)
+    # Signed out: no running prints in the page and nothing that polls the API
+    page = client.get("/login").text
+    assert "data-live-print" not in page and "Geheimprojekt" not in page and "/p/7" not in page
+    # Fetch from an open page: 401 without a challenge; scripts and the address bar still get one
+    r = client.get("/api/printing", headers={"Sec-Fetch-Mode": "cors"})
+    assert r.status_code == 401 and "www-authenticate" not in r.headers
+    assert client.get("/api/printing").headers["www-authenticate"].startswith("Basic")
+    assert client.get("/api/printing", headers={"Sec-Fetch-Mode": "navigate"}).headers["www-authenticate"]
+    # Signed in: the running print shows up as before
+    assert login(client).status_code == 303
+    page = client.get("/").text
+    assert "data-live-print" in page and "P2S: Geheimprojekt" in page
+    # Password login off: no Basic challenge at all, it could never succeed
+    add_passkey(client)
+    client.post("/logout")
+    monkeypatch.setenv("PASSWORD_LOGIN", "off")
+    assert not auth.password_login()
+    r = client.get("/api/printing")
+    assert r.status_code == 401 and "www-authenticate" not in r.headers
+    assert "data-live-print" not in client.get("/login").text
+
+
 def test_passkey_endpoints_reject_malformed_json(client):
     assert client.post("/login/passkey", content=b"{bad", headers={"Content-Type": "application/json"}).status_code == 400
     assert client.post("/login/passkey", json=["not", "a", "dict"]).status_code == 400
