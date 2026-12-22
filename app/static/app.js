@@ -201,10 +201,15 @@ liveWraps.forEach((wrap) => {
 });
 
 if (liveWraps.length || liveBadges.length) {
+  let liveTimer = null;
   const refreshLive = () => {
-    if (!liveWraps.length && document.hidden) return;
+    if (!liveTimer || (!liveWraps.length && document.hidden)) return;
     fetch("/api/printing", { headers: { Accept: "application/json" } })
-      .then((r) => (r.ok ? r.json() : null))
+      .then((r) => {
+        // Session expired: stop asking until the page is loaded again
+        if (r.status === 401) { clearInterval(liveTimer); liveTimer = null; }
+        return r.ok ? r.json() : null;
+      })
       .then((data) => {
         if (!data) return;
         const items = data.items || [];
@@ -213,8 +218,8 @@ if (liveWraps.length || liveBadges.length) {
       })
       .catch(() => {});
   };
+  liveTimer = setInterval(refreshLive, 15000);
   if (liveWraps.length) refreshLive();
-  setInterval(refreshLive, 15000);
   document.addEventListener("plateshelf:resume", refreshLive);
 }
 
