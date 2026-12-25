@@ -197,6 +197,7 @@ CREATE INDEX IF NOT EXISTS idx_plates_file ON plates(file_id);
 """
 
 _scan_lock = threading.Lock()
+_reported_unreadable: set[str] = set()  # files already named in the log, so not every scan repeats them
 last_scan: dict = {"finished": None, "added": 0, "updated": 0, "errors": 0, "running": False}
 
 
@@ -561,10 +562,11 @@ def scan(force: bool = False, wait: bool = False) -> dict:
     if not _scan_lock.acquire(blocking=wait):
         return last_scan
     last_scan["running"] = True
-    added = updated = errors = 0
+    added = updated = returned = errors = skipped = 0
     try:
         with connect() as con:
-            known = {r["path"]: r for r in con.execute("SELECT path, mtime, size, error FROM files")}
+            known = {r["path"]: r for r in con.execute(
+                "SELECT path, mtime, size, error, missing, project_id FROM files")}
             seen: set[str] = set()
             for root, dirs, files in os.walk(LIBRARY_DIR):
                 dirs[:] = [d for d in dirs if not d.startswith((".", "@"))]  # @eaDir etc. from the NAS
@@ -581,28 +583,42 @@ def scan(force: bool = False, wait: bool = False) -> dict:
                         continue
                     prev = known.get(rel_s)
                     if prev and not force and prev["mtime"] == st.st_mtime and prev["size"] == st.st_size:
+                        if not prev["missing"]:
+                            continue
+                        if prev["project_id"] is not None:  # back again unchanged, e.g. the share was offline
+                            con.execute("UPDATE files SET missing = 0 WHERE path = ?", (rel_s,))
+                            con.commit()
+                            returned += 1
+                            continue
+                    try:
+                        _store_file(con, abs_path, rel, st)
+                    except (UnicodeEncodeError, OverflowError) as exc:
+                        # File name that is not valid UTF-8 (e.g. from an old Windows share) or a value
+                        # SQLite cannot hold: one such file must not stop all others from being read
+                        con.rollback()
+                        skipped += 1
+                        if rel_s not in _reported_unreadable:
+                            _reported_unreadable.add(rel_s)
+                            log.warning("Datei %r übersprungen: %s", rel_s, exc)
                         continue
-                    _store_file(con, abs_path, rel, st)
                     con.commit()
                     added += prev is None
                     updated += prev is not None
             for path in set(known) - seen:
                 con.execute("UPDATE files SET missing = 1 WHERE path = ?", (path,))
             _fill_hashes(con)
-            # Clean up empty projects without data of their own. Vanished files are detached from the
-            # project first (otherwise the foreign key prevents deletion); if they come back,
-            # they are reassigned.
-            empty = """id NOT IN (SELECT DISTINCT project_id FROM files WHERE project_id IS NOT NULL AND missing = 0)
-                       AND notes = '' AND tags = '' AND source_url = '' AND status = '' AND cover_photo IS NULL"""
-            con.execute(f"""UPDATE files SET project_id = NULL, pinned = 0
-                            WHERE missing = 1 AND project_id IN (SELECT id FROM projects WHERE {empty})""")
-            con.execute(f"DELETE FROM projects WHERE {empty}")
+            # Clean up empty projects without data of their own. Projects whose files have vanished stay
+            # (the pages do not show them): if the files come back, e.g. because the network share was
+            # offline, the project still has its name and the files assigned by hand.
+            con.execute("""DELETE FROM projects WHERE id NOT IN (SELECT project_id FROM files WHERE project_id IS NOT NULL)
+                           AND notes = '' AND tags = '' AND source_url = '' AND status = '' AND cover_photo IS NULL""")
             errors = con.execute("SELECT COUNT(*) FROM files WHERE error IS NOT NULL AND missing = 0").fetchone()[0]
+            errors += skipped
     finally:
         last_scan.update(finished=time.time(), added=added, updated=updated, errors=errors, running=False)
         _scan_lock.release()
-    if added or updated:
-        log.info("Scan: %d neu, %d aktualisiert, %d Fehler", added, updated, errors)
+    if added or updated or returned:
+        log.info("Scan: %d neu, %d aktualisiert, %d wieder da, %d Fehler", added, updated, returned, errors)
         from . import print_history  # match prints without a file to new files right away (e.g. after an upload)
         try:
             print_history.link_pending()

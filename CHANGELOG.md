@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Files that were gone for a while come back by themselves:** if the library was empty during a scan, e.g. because a network share was offline, its projects stayed hidden until “Rescan library”, and names and files assigned by hand were lost for projects without notes, tags or status. Unchanged files now reappear with the next scan, in the same project as before.
+- **One unreadable file name no longer stops the import:** a file whose name is not valid UTF-8 aborted every scan, so new files stopped appearing. Such a file is now skipped and named in the log.
 - **No browser login dialog on the login page:** with login enabled, the signed-out login page polled the running prints, and the `401` answer carried a Basic Auth challenge, so browsers showed their own credentials dialog over the page, even with `PASSWORD_LOGIN=off` where it could never succeed (#197). The login page no longer shows or polls running prints, so signed-out visitors also no longer see job, printer or project names in the page source. API requests now only get the `WWW-Authenticate: Basic` challenge when password login is allowed and the request does not come from a script on an open page; scripts, dashboards and the address bar still get it. The running-print poll stops after a `401`, e.g. when a session expires.
 
 ## 1.11.1
