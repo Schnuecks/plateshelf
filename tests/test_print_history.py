@@ -1086,3 +1086,23 @@ def test_completed_print_counts_as_100_percent(ready):
     ph.record(BAMBU, "e1", "completed", remote_name="E.gcode.3mf")
     ph.record(BAMBU, "e2", "completed", remote_name="F.gcode.3mf")          # created as completed right away
     assert {j["job_key"]: j["progress"] for j in jobs()} == {"e1": 100.0, "e2": 100.0}
+
+
+def test_bambu_print_lost_in_a_power_cut_is_closed(ready):
+    ph.BambuTracker(BAMBU).update({"print": {"gcode_state": "RUNNING", "gcode_file": "A.gcode.3mf", "task_id": "1",
+                                             "mc_percent": 40}})
+    t = ph.BambuTracker(BAMBU)
+    t.update({"print": {"gcode_state": "IDLE"}})
+    assert jobs()[0]["status"] == "running"  # reported a moment ago: could just be starting
+    with store.connect() as con:
+        con.execute("UPDATE print_jobs SET updated = updated - 3600")
+    t.idle_checked = 0
+    t.update({"print": {"gcode_state": "IDLE"}})
+    (job,) = jobs()
+    assert (job["status"], job["progress"]) == ("cancelled", 40)
+
+
+def test_bambu_new_print_closes_a_lost_one(ready):
+    ph.BambuTracker(BAMBU).update({"print": {"gcode_state": "RUNNING", "gcode_file": "A.gcode.3mf", "task_id": "1"}})
+    ph.BambuTracker(BAMBU).update({"print": {"gcode_state": "RUNNING", "gcode_file": "B.gcode.3mf", "task_id": "2"}})
+    assert [(j["job_key"], j["status"]) for j in jobs()] == [("task_id:1", "cancelled"), ("task_id:2", "running")]

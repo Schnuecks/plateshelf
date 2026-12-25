@@ -69,6 +69,7 @@ _SAFE_NAME = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
 state: dict = {"enabled": False, "running": False, "last_run": None, "printers": {}}
 _lock = threading.Lock()
 _wakeup = threading.Event()
+_syncing: dict[str, threading.Thread] = {}  # printer ID -> running sync, may outlast sync_all (large first import)
 
 
 def _read_ftp_plaintext_banner(host: str, port: int, timeout: float = 2.0) -> str:
@@ -1055,8 +1056,15 @@ def sync_all() -> None:
             results[printer["id"]] = res
             state["printers"][printer["id"]] = res
 
-        threads = [threading.Thread(target=one, args=(p,), daemon=True) for p in printers]
-        for t in threads:
+        # A printer whose last sync is still downloading is left out: a second one would fetch the same
+        # files again and use up the few connections a Bambu printer allows
+        threads = []
+        for p in printers:
+            if (busy := _syncing.get(p["id"])) and busy.is_alive():
+                log.info("%s: vorheriger Abruf läuft noch", p["name"])
+                continue
+            t = _syncing[p["id"]] = threading.Thread(target=one, args=(p,), daemon=True)
+            threads.append(t)
             t.start()
         for t in threads:
             t.join(TIMEOUT * 4 + 60)  # large downloads may take a while, but nothing may hang forever

@@ -166,6 +166,7 @@
  "Die Bibliothek ist schreibgeschützt eingebunden, Wiederherstellen und Löschen sind nicht möglich.": "De bibliotheek is alleen-lezen gekoppeld, herstellen en verwijderen zijn niet mogelijk.",
  "Die Datei ist bereits gesliced. {app} lädt sie auf den Drucker und startet die gewählte Platte.": "Het bestand is al gesliced. {app} zet het op de printer en start de gekozen plaat.",
  "Die Datei ließ sich nicht auf den Drucker laden.": "Het bestand kon niet naar de printer worden geladen.",
+ "Die Dateien ließen sich nicht in den Papierkorb verschieben.": "De bestanden konden niet naar de prullenbak worden verplaatst.",
  "Die Dateien werden gerade ausgewertet. Lade die Seite in ein paar Sekunden neu.": "De bestanden worden geanalyseerd. Laad de pagina over een paar seconden opnieuw.",
  "Die Drucker werden abgefragt. Neue Drucke erscheinen in ein paar Minuten, je nach Anzahl und Größe.": "De printers worden opgevraagd. Nieuwe prints verschijnen over een paar minuten, afhankelijk van aantal en grootte.",
  "Die Einrichtung ist schon abgeschlossen.": "De installatie is al voltooid.",

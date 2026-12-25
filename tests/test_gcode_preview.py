@@ -151,3 +151,18 @@ def test_failed_preview_can_be_retried_after_error_ttl(lib, tmp_path, monkeypatc
     gcode_preview._jobs[str(out)]["at"] -= 120.0
     st = gcode_preview.status(src, 1, out, background=False)
     assert st["state"] == "ready"
+
+
+def test_precomputation_does_not_repeat_a_failed_preview(lib, tmp_path, monkeypatch):
+    from app import gcode_preview
+    src, out = tmp_path / "home.gcode", tmp_path / "out" / "9_1"
+    src.write_text("G28\nG1 X1 Y1\n")
+    calls, real = [], gcode_preview.convert
+    monkeypatch.setattr(gcode_preview, "convert", lambda *a: calls.append(1) or real(*a))
+    monkeypatch.setattr(gcode_preview, "_jobs", {})
+    monkeypatch.setattr(gcode_preview, "ERROR_TTL", 0)
+    for _ in range(3):
+        assert gcode_preview.status(src, 1, out, background=False, retry=False)["state"] == "error"
+    assert len(calls) == 1
+    gcode_preview.status(src, 1, out, background=False)  # opened in the viewer: tried again
+    assert len(calls) == 2

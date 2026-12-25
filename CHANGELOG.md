@@ -3,6 +3,11 @@
 ## Unreleased
 
 - **No browser login dialog on the login page:** with login enabled, the signed-out login page polled the running prints, and the `401` answer carried a Basic Auth challenge, so browsers showed their own credentials dialog over the page, even with `PASSWORD_LOGIN=off` where it could never succeed (#197). The login page no longer shows or polls running prints, so signed-out visitors also no longer see job, printer or project names in the page source. API requests now only get the `WWW-Authenticate: Basic` challenge when password login is allowed and the request does not come from a script on an open page; scripts, dashboards and the address bar still get it. The running-print poll stops after a `401`, e.g. when a session expires.
+- **Deleting is all or nothing:** if a file could not be moved to the trash, the files moved before it ended up there without the project's notes, tags and status. Now they return to their place and a message appears. Deleting and restoring also work for a share mounted inside the library folder.
+- **No second import while the first is running:** if fetching files from a printer took longer than about two minutes, e.g. on the first import, the next one started alongside it and fetched the same files again.
+- **Bambu prints no longer stay on “Running” after a power cut:** if the end was never reported, PlateShelf closes the print once the printer has been idle for ten minutes or starts another one.
+- **Upload accepts G-code with large thumbnails:** files with more than 256 KB of preview images at the start were rejected as invalid.
+- **Less load from files without toolpaths:** a failed 3D preview is no longer computed again on every scan, only when the file changes or is opened.
 
 ## 1.11.1
 

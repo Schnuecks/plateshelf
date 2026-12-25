@@ -1,3 +1,4 @@
+import errno
 import time
 
 import pytest
@@ -166,3 +167,72 @@ def test_purge_all_ignores_concurrent_removal(lib, sample, monkeypatch):
     monkeypatch.setattr(trash, "purge", flaky_purge)
     assert trash.purge_all() == 1
     assert trash.entries() == []
+
+
+def _two_files(lib, sample):
+    (lib / "Halter").mkdir()
+    for name in ("A", "B"):
+        sample(lib / "Halter" / f"{name}.gcode.3mf", PLATE)
+    store.scan(wait=True)
+    with store.connect() as con:
+        pid = _project(con, "Halter")["id"]
+        con.execute("UPDATE projects SET notes = 'PETG nehmen' WHERE id = ?", (pid,))
+    return pid
+
+
+def test_failed_move_leaves_the_project_untouched(client, lib, sample, monkeypatch):
+    pid = _two_files(lib, sample)
+    real, calls = trash.os.replace, []
+
+    def replace(src, dst):
+        calls.append(src)
+        if len(calls) == 2:
+            raise PermissionError(errno.EACCES, "denied")
+        real(src, dst)
+
+    monkeypatch.setattr(trash.os, "replace", replace)
+    r = client.post(f"/p/{pid}/delete")
+    assert r.status_code == 500 and "Papierkorb" in r.text
+    assert sorted(p.name for p in (lib / "Halter").iterdir()) == ["A.gcode.3mf", "B.gcode.3mf"]
+    assert trash.entries() == []
+    with store.connect() as con:
+        assert _project(con, "Halter")["notes"] == "PETG nehmen"
+        assert con.execute("SELECT COUNT(*) FROM files WHERE missing = 0").fetchone()[0] == 2
+
+
+def test_delete_and_restore_across_file_systems(lib, sample, monkeypatch):
+    """A share mounted inside the library: a plain rename fails with EXDEV."""
+    pid = _two_files(lib, sample)
+
+    def replace(src, dst):
+        raise OSError(errno.EXDEV, "Invalid cross-device link")
+
+    monkeypatch.setattr(trash.os, "replace", replace)
+    with store.connect() as con:
+        ids = [r["id"] for r in con.execute("SELECT id FROM files WHERE project_id = ?", (pid,))]
+        entry = trash.delete(con, ids, "projekt")
+    assert not (lib / "Halter").exists()
+    assert trash.restore(entry)["restored"] == 2
+    with store.connect() as con:
+        assert _project(con, "Halter")["notes"] == "PETG nehmen"
+
+
+def test_bulk_trash_keeps_what_was_moved_before_a_failure(client, lib, sample, monkeypatch):
+    for name in ("Eins", "Zwei"):
+        sample(lib / f"{name}.gcode.3mf", PLATE)
+    store.scan(wait=True)
+    with store.connect() as con:
+        pids = [_project(con, n)["id"] for n in ("Eins", "Zwei")]
+    real = trash.os.replace
+
+    def replace(src, dst):
+        if "Zwei" in str(src):
+            raise PermissionError(errno.EACCES, "denied")
+        real(src, dst)
+
+    monkeypatch.setattr(trash.os, "replace", replace)
+    assert client.post("/bulk", data={"pid": pids, "action": "trash"}).status_code == 500
+    (entry,) = trash.entries()
+    assert entry["kind"] == "projekt" and entry["label"] == "Eins"
+    with store.connect() as con:
+        assert _project(con, "Zwei")

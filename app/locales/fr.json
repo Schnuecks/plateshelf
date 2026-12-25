@@ -166,6 +166,7 @@
  "Die Bibliothek ist schreibgeschützt eingebunden, Wiederherstellen und Löschen sind nicht möglich.": "La bibliothèque est montée en lecture seule, restaurer et supprimer sont impossibles.",
  "Die Datei ist bereits gesliced. {app} lädt sie auf den Drucker und startet die gewählte Platte.": "Le fichier est déjà découpé. {app} l’envoie à l’imprimante et lance le plateau choisi.",
  "Die Datei ließ sich nicht auf den Drucker laden.": "Impossible d’envoyer le fichier à l’imprimante.",
+ "Die Dateien ließen sich nicht in den Papierkorb verschieben.": "Impossible de déplacer les fichiers dans la corbeille.",
  "Die Dateien werden gerade ausgewertet. Lade die Seite in ein paar Sekunden neu.": "Les fichiers sont en cours d’analyse. Rechargez la page dans quelques secondes.",
  "Die Drucker werden abgefragt. Neue Drucke erscheinen in ein paar Minuten, je nach Anzahl und Größe.": "Les imprimantes sont interrogées. Les nouvelles impressions apparaîtront dans quelques minutes, selon leur nombre et leur taille.",
  "Die Einrichtung ist schon abgeschlossen.": "La configuration est déjà terminée.",

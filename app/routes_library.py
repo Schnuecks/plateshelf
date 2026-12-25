@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import filecmp
 import json
+import logging
 import os
 import re
 import tempfile
@@ -27,6 +28,7 @@ from .projects import _key_settings, file_stamp, load_projects, natural_key
 from .web import JOB_STATUSES, ONE_YEAR, STATUSES, _local_target, can_edit, templates
 
 router = APIRouter()
+log = logging.getLogger("plateshelf")
 PAGE = 60  # Projects per step in the overview; keeps large libraries fast
 
 
@@ -456,16 +458,24 @@ def _merge_tags(*parts: str) -> str:
     return ", ".join(dict.fromkeys(t.strip() for part in parts for t in part.split(",") if t.strip()))
 
 
+def _to_trash(con, file_ids: list[int], kind: str) -> int:
+    try:
+        return trash.delete(con, file_ids, kind)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from None
+    except OSError as exc:
+        log.warning("Verschieben in den Papierkorb fehlgeschlagen: %s", exc)
+        raise HTTPException(500, _("Die Dateien ließen sich nicht in den Papierkorb verschieben.")) from None
+
+
 def _bulk_trash(ids: list[int]) -> int:
     moved = 0
-    with store.connect() as con:
-        for pid in ids:
+    for pid in ids:
+        # One transaction per project: if one fails, those already moved stay recorded in the trash
+        with store.connect() as con:
             fids = [r["id"] for r in con.execute("SELECT id FROM files WHERE project_id = ?", (pid,))]
             if fids:
-                try:
-                    trash.delete(con, fids, "projekt")
-                except ValueError as exc:
-                    raise HTTPException(400, str(exc)) from None
+                _to_trash(con, fids, "projekt")
                 moved += 1
     return moved
 
@@ -532,6 +542,7 @@ def move_file(fid: int, target: str = Form(...), new_name: str = Form("")):
 
 
 MAX_UPLOAD_MB = int(os.environ.get("MAX_UPLOAD_MB", "1024"))
+GCODE_CHECK_BYTES = 4 * 1024 * 1024  # the first move only comes after the thumbnails, which can be large
 _BAD_CHARS = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
 
 
@@ -573,7 +584,7 @@ def _save_upload(upload: UploadFile, folder: Path) -> tuple[str | None, str | No
                     raise i18n.UserError("keine gültige G-Code-Datei")
         elif gcode_file.is_gcode(name):
             with open(tmp, "rb") as fh:
-                head = fh.read(256 * 1024)
+                head = fh.read(GCODE_CHECK_BYTES)
             if b"\0" in head or not re.search(rb"^G[0-3][ \t]", head, re.M):
                 raise i18n.UserError("keine gültige G-Code-Datei")
         elif not zipfile.is_zipfile(tmp):
@@ -610,10 +621,7 @@ def delete_file(fid: int):
         row = con.execute("SELECT project_id FROM files WHERE id = ?", (fid,)).fetchone()
         if not row:
             raise HTTPException(404, _("Datei nicht gefunden"))
-        try:
-            entry = trash.delete(con, [fid], "datei")
-        except ValueError as exc:
-            raise HTTPException(400, str(exc)) from None
+        entry = _to_trash(con, [fid], "datei")
         still_there = con.execute("SELECT 1 FROM projects WHERE id = ?", (row["project_id"],)).fetchone()
     if still_there:
         return RedirectResponse(f"/p/{row['project_id']}?deleted={entry}", status_code=303)
@@ -627,10 +635,7 @@ def delete_project(pid: int):
         ids = [r["id"] for r in con.execute("SELECT id FROM files WHERE project_id = ?", (pid,))]
         if not ids:
             raise HTTPException(404, _("Projekt nicht gefunden"))
-        try:
-            entry = trash.delete(con, ids, "projekt")
-        except ValueError as exc:
-            raise HTTPException(400, str(exc)) from None
+        entry = _to_trash(con, ids, "projekt")
     return RedirectResponse(f"/?deleted={entry}", status_code=303)
 
 

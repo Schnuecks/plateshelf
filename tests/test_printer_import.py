@@ -816,3 +816,25 @@ def test_implicit_ftps_reports_plaintext_421_too_many_connections(lib):
         stop.set()
         srv.close()
         thread.join(timeout=2.0)
+
+
+def test_printer_still_downloading_is_not_queried_again(lib, monkeypatch):
+    """A large first import outlasts the wait in sync_all; the next one must not run next to it."""
+    go, started = threading.Event(), []
+
+    def slow(printer):
+        started.append(printer["id"])
+        go.wait(10)
+        return {"name": printer["name"], "new": 0, "updated": 0, "error": None}
+
+    monkeypatch.setattr(pi, "TIMEOUT", -14.99)  # wait 0.04 s
+    monkeypatch.setattr(pi, "sync_printer", slow)
+    monkeypatch.setattr(pi, "_syncing", {})
+    monkeypatch.setattr(pi, "load_printers", lambda: [{"id": "x", "name": "K1", "kind": "moonraker"}])
+    pi.sync_all()
+    pi.sync_all()
+    assert started == ["x"]
+    go.set()
+    pi._syncing["x"].join(10)
+    pi.sync_all()
+    assert started == ["x", "x"]
