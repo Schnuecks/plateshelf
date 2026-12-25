@@ -166,6 +166,7 @@
  "Die Bibliothek ist schreibgeschützt eingebunden, Wiederherstellen und Löschen sind nicht möglich.": "La libreria è montata in sola lettura, non è possibile ripristinare né eliminare.",
  "Die Datei ist bereits gesliced. {app} lädt sie auf den Drucker und startet die gewählte Platte.": "Il file è già sottoposto a slice. {app} lo carica sulla stampante e avvia il piatto scelto.",
  "Die Datei ließ sich nicht auf den Drucker laden.": "Impossibile caricare il file sulla stampante.",
+ "Die Dateien ließen sich nicht in den Papierkorb verschieben.": "Impossibile spostare i file nel cestino.",
  "Die Dateien werden gerade ausgewertet. Lade die Seite in ein paar Sekunden neu.": "I file sono in fase di analisi. Ricarica la pagina tra qualche secondo.",
  "Die Drucker werden abgefragt. Neue Drucke erscheinen in ein paar Minuten, je nach Anzahl und Größe.": "Interrogazione delle stampanti in corso. Le nuove stampe compariranno tra qualche minuto, a seconda di numero e dimensione.",
  "Die Einrichtung ist schon abgeschlossen.": "La configurazione è già completata.",

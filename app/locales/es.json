@@ -166,6 +166,7 @@
  "Die Bibliothek ist schreibgeschützt eingebunden, Wiederherstellen und Löschen sind nicht möglich.": "La biblioteca está montada en solo lectura, no se puede restaurar ni eliminar.",
  "Die Datei ist bereits gesliced. {app} lädt sie auf den Drucker und startet die gewählte Platte.": "El archivo ya está laminado. {app} lo sube a la impresora e inicia la placa elegida.",
  "Die Datei ließ sich nicht auf den Drucker laden.": "No se pudo subir el archivo a la impresora.",
+ "Die Dateien ließen sich nicht in den Papierkorb verschieben.": "No se pudieron mover los archivos a la papelera.",
  "Die Dateien werden gerade ausgewertet. Lade die Seite in ein paar Sekunden neu.": "Se están analizando los archivos. Vuelve a cargar la página en unos segundos.",
  "Die Drucker werden abgefragt. Neue Drucke erscheinen in ein paar Minuten, je nach Anzahl und Größe.": "Se están consultando las impresoras. Las nuevas impresiones aparecerán en unos minutos, según su número y tamaño.",
  "Die Einrichtung ist schon abgeschlossen.": "La configuración ya está completa.",

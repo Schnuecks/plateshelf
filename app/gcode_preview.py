@@ -560,10 +560,11 @@ def _run_job(key, job, src_path, plate, out_base):
                 _jobs.pop(key, None)
 
 
-def status(src_path: Path, plate: int, out_base: Path, background: bool = True) -> dict:
+def status(src_path: Path, plate: int, out_base: Path, background: bool = True, retry: bool = True) -> dict:
     """Returns the state and starts the processing if needed.
 
-    background=False blocks until the preview is ready (for precomputation).
+    background=False blocks until the preview is ready (for precomputation). retry=False leaves a
+    failed preview alone until the file changes (see forget) or someone opens it in the viewer.
     """
     if _is_current(out_base):
         return {"state": "ready"}
@@ -572,7 +573,7 @@ def status(src_path: Path, plate: int, out_base: Path, background: bool = True) 
     now = time.monotonic()
     with _jobs_lock:
         job = _jobs.get(key)
-        if job is not None and job["state"] == "error" and now - job.get("at", 0.0) >= ERROR_TTL:
+        if retry and job is not None and job["state"] == "error" and now - job.get("at", 0.0) >= ERROR_TTL:
             _jobs.pop(key, None)
             job = None
         if job is None:

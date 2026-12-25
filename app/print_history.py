@@ -565,13 +565,16 @@ PRUSALINK_STATUS = {"PRINTING": "running", "PAUSED": "running", "FINISHED": "com
                     "STOPPED": "cancelled", "ERROR": "failed"}
 
 
-def _close_lost_prusalink_job(printer: dict, current_key: str | None) -> None:
-    """Finish prints whose end PrusaLink never reported (printer switched off before,
-    new print started). Nearly done counts as completed, otherwise as cancelled."""
+def _close_lost_jobs(printer: dict, current_key: str | None, min_age: float = 0) -> None:
+    """Finish prints whose end the printer never reported (switched off before, new print started).
+    Nearly done counts as completed, otherwise as cancelled. min_age: only prints without a report
+    for this many seconds."""
     with store.connect() as con:
         rows = con.execute("SELECT * FROM print_jobs WHERE printer = ? AND status = 'running' AND job_key != ?",
                            (printer["id"], current_key or "")).fetchall()
     for row in rows:  # all older ones, not only the latest: the latest is usually the running one
+        if time.time() - (row["updated"] or row["started"] or 0) < min_age:
+            continue
         done = (row["progress"] or 0) >= 99 or (row["remaining_s"] == 0 and (row["progress"] or 0) >= 80)
         record(printer, row["job_key"], "completed" if done else "cancelled",
                ended=row["updated"] or time.time(), progress=row["progress"])
@@ -584,13 +587,13 @@ def poll_prusalink(printer: dict, source=None) -> None:
         body = resp.read()
     captures.remember(printer["id"], "job", json.loads(body) if body.strip() else "(204, no print)")
     if not body.strip():
-        _close_lost_prusalink_job(printer, None)
+        _close_lost_jobs(printer, None)
         return
     job = json.loads(body)
     status = PRUSALINK_STATUS.get(str(job.get("state") or "").upper())
     if not status or job.get("id") is None:
         return
-    _close_lost_prusalink_job(printer, str(job["id"]))
+    _close_lost_jobs(printer, str(job["id"]))
     file = job.get("file") or {}
     name = file.get("display_name") or file.get("name")
     printing = job.get("time_printing")
@@ -651,6 +654,9 @@ def poll_octoprint(printer: dict, source=None) -> None:
 BAMBU_ACTIVE = ("PREPARE", "RUNNING", "PAUSE", "SLICING")
 BAMBU_CANCELLED = (0, 50348044)  # 0300400C: cancelled by the user
 
+
+BAMBU_IDLE_GRACE = 600  # idle for this long after the last report of a print: its end was missed (power cut)
+IDLE_CHECK_SECONDS = 60  # look for such prints at most this often while the printer is idle
 
 UNUSED_SLOT = 65535   # "mapping": slicer filament not used by this print
 EXTERNAL_SLOTS = (254, 255)  # "mapping": the external spool holder
@@ -754,6 +760,7 @@ class BambuTracker:
         self.progress = None  # last saved: (percent, remaining minutes, layer)
         self.filaments = None  # last saved filament of the running print
         self.named = None  # last saved (name, plate) of the running print
+        self.idle_checked = 0.0
 
     def _key(self, remote: str) -> str:
         for field in ("subtask_id", "task_id"):
@@ -792,6 +799,7 @@ class BambuTracker:
             current = (self.state.get("mc_percent"), minutes, layer)
             if self.job_key is None:
                 self.job_key = self._key(remote)
+                _close_lost_jobs(self.printer, self.job_key)  # the printer only prints one thing at a time
                 printer_import.request_sync()  # fetch the file so the print can be matched to it
                 record(self.printer, self.job_key, "running", remote_name=remote or None,
                        progress=current[0], remaining_s=remaining, plate=plate, layer=layer)
@@ -834,6 +842,9 @@ class BambuTracker:
             self.job_key = None
             self.filaments = None
             self.named = None
+            if time.time() - self.idle_checked >= IDLE_CHECK_SECONDS:
+                self.idle_checked = time.time()
+                _close_lost_jobs(self.printer, None, BAMBU_IDLE_GRACE)
 
 
 class BambuWatcher:

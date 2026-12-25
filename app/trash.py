@@ -8,6 +8,7 @@ After TRASH_DAYS days entries are deleted permanently (0 = never).
 """
 from __future__ import annotations
 
+import errno
 import json
 import logging
 import os
@@ -57,6 +58,34 @@ def _remove_empty_parents(path: Path, stop: Path) -> None:
         parent = parent.parent
 
 
+def _move(src: Path, dst: Path) -> None:
+    """Moves a file, also between file systems (e.g. a share mounted inside the library)."""
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        os.replace(src, dst)
+        return
+    except OSError as exc:
+        if exc.errno != errno.EXDEV:
+            raise
+    try:
+        shutil.copy2(src, dst)
+        src.unlink()
+    except OSError:
+        dst.unlink(missing_ok=True)  # the original is still there: leave no half copy behind
+        raise
+
+
+def _move_back(base: Path, moved: list[dict], lib: Path) -> None:
+    """Undo a deletion that failed halfway: files return to where they were."""
+    for f in moved:
+        try:
+            _move(base / f["path"], lib / f["path"])
+        except OSError:
+            log.exception("%s ließ sich nicht aus dem Papierkorb zurücklegen", f["path"])
+    if not any(p.is_file() for p in base.rglob("*")):
+        shutil.rmtree(base, ignore_errors=True)
+
+
 def forget_file(con: sqlite3.Connection, fid: int) -> None:
     """Removes a file including preview images and 3D previews from the database."""
     from . import gcode_preview
@@ -75,7 +104,8 @@ def delete(con: sqlite3.Connection, file_ids: list[int], kind: str) -> int:
 
     kind "projekt" deletes the whole project of the files, "datei" only the files;
     if the project becomes empty in the process, it disappears too. Its data is
-    stored in the entry in both cases and comes back on restore.
+    stored in the entry in both cases and comes back on restore. If a file cannot be moved, the ones
+    moved before it return to their place and the OSError is passed on.
     """
     rows = [con.execute("SELECT id, path, project_id, pinned, missing FROM files WHERE id = ?", (fid,)).fetchone()
             for fid in file_ids]
@@ -90,15 +120,19 @@ def delete(con: sqlite3.Connection, file_ids: list[int], kind: str) -> int:
     lib = store.LIBRARY_DIR.resolve()
 
     moved = []
+    try:
+        for r in rows:
+            if not r["missing"]:
+                src = _library_path(r["path"])
+                if src.exists():
+                    _move(src, base / r["path"])
+                    moved.append({"path": r["path"], "pinned": r["pinned"]})
+    except (OSError, ValueError):
+        _move_back(base, moved, lib)
+        raise
+    for f in moved:
+        _remove_empty_parents(lib / f["path"], lib)  # clean up project folders that became empty
     for r in rows:
-        if not r["missing"]:
-            src = _library_path(r["path"])
-            if src.exists():
-                dst = base / r["path"]
-                dst.parent.mkdir(parents=True, exist_ok=True)
-                os.replace(src, dst)
-                _remove_empty_parents(src, lib)  # clean up project folders that became empty
-                moved.append({"path": r["path"], "pinned": r["pinned"]})
         forget_file(con, r["id"])
 
     left = con.execute("SELECT COUNT(*) FROM files WHERE project_id = ? AND missing = 0", (pid,)).fetchone()[0]
@@ -164,9 +198,8 @@ def restore(entry_id: int) -> dict:
                     result["missing"] += 1
                     continue
                 dst = _library_path(f["path"])
-                dst.parent.mkdir(parents=True, exist_ok=True)
                 dst = store.unique_path(dst.parent, dst.name)
-                os.replace(src, dst)
+                _move(src, dst)
                 rel = dst.relative_to(store.LIBRARY_DIR.resolve()).as_posix()
                 if rel != f["path"]:
                     result["renamed"].append(rel)

@@ -821,7 +821,8 @@ def prebuild_loop() -> None:
             for r in rows:
                 path = LIBRARY_DIR / r["path"]
                 if path.exists():
-                    st = preview_status(path, r["idx"], DATA_DIR / "preview" / f"{r['id']}_{r['idx']}", background=False)
+                    st = preview_status(path, r["idx"], DATA_DIR / "preview" / f"{r['id']}_{r['idx']}", background=False,
+                                        retry=False)  # otherwise a file without toolpaths is converted on every scan
                     if st["state"] == "ready":
                         render.ensure(r["id"], r["idx"], current)  # own preview image
         except Exception:
