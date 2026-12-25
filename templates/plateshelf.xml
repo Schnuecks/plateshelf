@@ -1,0 +1,32 @@
+<?xml version="1.0"?>
+<!-- Template for Unraid Community Apps, see docs/en/installation.md#unraid -->
+<Container version="2">
+  <Name>plateshelf</Name>
+  <Repository>ghcr.io/schnuecks/plateshelf:latest</Repository>
+  <Registry>https://github.com/Schnuecks/plateshelf/pkgs/container/plateshelf</Registry>
+  <Network>bridge</Network>
+  <Shell>bash</Shell>
+  <Privileged>false</Privileged>
+  <Support>https://github.com/Schnuecks/plateshelf/issues</Support>
+  <Project>https://github.com/Schnuecks/plateshelf</Project>
+  <ReadMe>https://github.com/Schnuecks/plateshelf/blob/main/docs/en/installation.md#unraid</ReadMe>
+  <License>AGPL-3.0-or-later</License>
+  <Overview>Self-hosted archive for your 3D prints. PlateShelf reads sliced .gcode.3mf files from Bambu Studio and OrcaSlicer, .gcode files from PrusaSlicer, OrcaSlicer, Cura and similar slicers and .bgcode files from PrusaSlicer. It shows plates with preview images, print time, weight, filaments with colour and cost, the key print settings and a 3D preview of the toolpaths. It can import files directly from Bambu Lab, Klipper (Moonraker) and Prusa (PrusaLink) printers and keeps a print history.
+
+On the first visit you create the admin account. The setup code it asks for is in the container log.</Overview>
+  <Category>Tools:Utilities</Category>
+  <ExtraSearchTerms>3d print printer printing gcode 3mf bambu orcaslicer prusa klipper moonraker</ExtraSearchTerms>
+  <WebUI>http://[IP]:[PORT:8000]/</WebUI>
+  <TemplateURL>https://raw.githubusercontent.com/Schnuecks/plateshelf/main/templates/plateshelf.xml</TemplateURL>
+  <Icon>https://raw.githubusercontent.com/Schnuecks/plateshelf/main/app/static/icons/icon-512.png</Icon>
+  <Screenshot>https://raw.githubusercontent.com/Schnuecks/plateshelf/main/docs/screenshots/overview.png</Screenshot>
+  <ExtraParams>--user=99:100 --security-opt=no-new-privileges:true</ExtraParams>
+  <Config Name="Web interface" Target="8000" Default="8000" Mode="tcp" Description="Port of the web interface" Type="Port" Display="always" Required="true" Mask="false">8000</Config>
+  <Config Name="Library" Target="/library" Default="/mnt/user/plateshelf" Mode="rw" Description="Folder with your print files (.gcode.3mf, .gcode, .bgcode). Must be writable for nobody:users (99:100) for upload and delete." Type="Path" Display="always" Required="true" Mask="false">/mnt/user/plateshelf</Config>
+  <Config Name="Data" Target="/data" Default="/mnt/user/appdata/plateshelf" Mode="rw" Description="Database, preview images, 3D previews and automatic backups. Must be writable for nobody:users (99:100)." Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/plateshelf</Config>
+  <Config Name="Secret key" Target="SECRET_KEY" Default="" Mode="" Description="Encrypts stored printer credentials, strongly recommended. At least 32 random characters, e.g. from the Unraid terminal: openssl rand -base64 48. Keep it safe: without it, stored credentials cannot be read." Type="Variable" Display="always" Required="false" Mask="true"/>
+  <Config Name="Trusted proxies" Target="FORWARDED_ALLOW_IPS" Default="127.0.0.1" Mode="" Description="Only behind a reverse proxy: its address or Docker network, e.g. 172.20.0.0/16. Never use *." Type="Variable" Display="advanced" Required="true" Mask="false">127.0.0.1</Config>
+  <Config Name="Upload limit (MB)" Target="MAX_UPLOAD_MB" Default="1024" Mode="" Description="Size limit per uploaded file in MB" Type="Variable" Display="advanced" Required="true" Mask="false">1024</Config>
+  <Config Name="Trash (days)" Target="TRASH_DAYS" Default="30" Mode="" Description="Days until deleted files are removed permanently from the trash (0 = never)" Type="Variable" Display="advanced" Required="true" Mask="false">30</Config>
+  <Config Name="Scan interval (seconds)" Target="SCAN_INTERVAL" Default="120" Mode="" Description="Seconds between two scans of the library. New files are usually detected right away." Type="Variable" Display="advanced" Required="true" Mask="false">120</Config>
+</Container>

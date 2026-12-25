@@ -29,6 +29,25 @@ The `library` and `data` folders must be writable for the user the container run
 (`PUID` and `PGID` in the `.env`, default 1000). Otherwise startup fails with “unable
 to open database file”.
 
+## Unraid
+
+The template [`templates/plateshelf.xml`](../../templates/plateshelf.xml) sets up PlateShelf in
+Unraid's Docker manager. In the Unraid terminal, download it once:
+
+```bash
+curl -o /boot/config/plugins/dockerMan/templates-user/my-plateshelf.xml \
+  https://raw.githubusercontent.com/Schnuecks/plateshelf/main/templates/plateshelf.xml
+```
+
+Then choose “Docker” → “Add Container”, pick `plateshelf` under “Template”, check the two folders
+and start it. The setup code for the first visit is in the container's log.
+
+The container runs as `nobody:users` (99:100), as usual on Unraid. If startup fails with “unable to
+open database file”, the data folder belongs to another user:
+`chown -R 99:100 /mnt/user/appdata/plateshelf`. The library folder must be writable for that user
+too. Other settings from the [configuration](configuration.md), e.g. printers, can be added as
+variables with “Add another Path, Port, Variable, Label or Device”.
+
 ## Updating
 
 ```bash

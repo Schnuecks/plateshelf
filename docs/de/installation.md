@@ -28,6 +28,25 @@ Die Ordner `library` und `data` müssen für den Benutzer beschreibbar sein, unt
 der Container läuft (`PUID` und `PGID` in der `.env`, Standard 1000). Sonst bricht der
 Start mit dem Fehler „unable to open database file“ ab.
 
+## Unraid
+
+Die Vorlage [`templates/plateshelf.xml`](../../templates/plateshelf.xml) richtet PlateShelf in der
+Docker-Verwaltung von Unraid ein. Lade sie einmal im Unraid-Terminal herunter:
+
+```bash
+curl -o /boot/config/plugins/dockerMan/templates-user/my-plateshelf.xml \
+  https://raw.githubusercontent.com/Schnuecks/plateshelf/main/templates/plateshelf.xml
+```
+
+Wähle dann „Docker“ → „Add Container“, unter „Template“ den Eintrag `plateshelf`, prüfe die beiden
+Ordner und starte den Container. Der Einrichtungscode für den ersten Besuch steht in seinem Protokoll.
+
+Der Container läuft wie bei Unraid üblich als `nobody:users` (99:100). Bricht der Start mit „unable
+to open database file“ ab, gehört der Datenordner einem anderen Benutzer:
+`chown -R 99:100 /mnt/user/appdata/plateshelf`. Auch der Bibliotheksordner muss für diesen Benutzer
+beschreibbar sein. Weitere Einstellungen aus der [Konfiguration](configuration.md), z. B. Drucker,
+ergänzt du über „Add another Path, Port, Variable, Label or Device“ als Variablen.
+
 ## Aktualisieren
 
 ```bash

@@ -1,0 +1,7 @@
+<?xml version="1.0"?>
+<!-- Submitter profile for Unraid Community Apps; the template is in templates/ -->
+<CommunityApplications>
+  <Profile>PlateShelf is a self-hosted archive for sliced 3D prints, with previews, filament costs, printer import and print history. Questions and bug reports are welcome as GitHub issues.</Profile>
+  <Icon>https://raw.githubusercontent.com/Schnuecks/plateshelf/main/app/static/icons/icon-512.png</Icon>
+  <WebPage>https://github.com/Schnuecks/plateshelf</WebPage>
+</CommunityApplications>
