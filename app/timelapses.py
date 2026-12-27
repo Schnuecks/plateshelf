@@ -234,7 +234,7 @@ def sync_for_printer(printer: dict, source) -> int:
     if not enabled() or not hasattr(source, "list_timelapses"):
         return 0
     from . import print_history
-    if not print_history.printer_enabled(printer["id"]):
+    if printer["id"] in print_history.disabled_printers():
         return 0
     try:
         remote = [f for f in source.list_timelapses() if is_timelapse_name(f.get("name", ""))]
