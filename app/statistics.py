@@ -18,6 +18,8 @@ from collections import defaultdict
 from . import print_history, printer_import, store
 
 MONTHS = 12
+DAYS_SHORT = 30
+RANGES = ("30d", "12m", "year", "all")
 _HEX_RE = re.compile(r"^#?([0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$")
 
 FAMILY_SWATCH = {
@@ -93,6 +95,32 @@ def _month_keys(now: float) -> list[str]:
     return keys[::-1]
 
 
+def _month_span(start_ts: float, end_ts: float) -> list[str]:
+    ts = time.localtime(start_ts)
+    te = time.localtime(end_ts)
+    y, m = ts.tm_year, ts.tm_mon
+    ey, em = te.tm_year, te.tm_mon
+    keys = []
+    while (y, m) <= (ey, em):
+        keys.append(f"{y:04d}-{m:02d}")
+        m += 1
+        if m == 13:
+            y, m = y + 1, 1
+    return keys
+
+
+def _day_keys(now: float, count: int = DAYS_SHORT) -> tuple[list[str], float]:
+    today = time.localtime(now)
+    today_midnight = time.mktime((today.tm_year, today.tm_mon, today.tm_mday, 0, 0, 0, 0, 0, -1))
+    # Step via midday timestamps to avoid DST 23h/25h drift
+    keys = []
+    for offset in range(count - 1, -1, -1):
+        t = time.localtime(today_midnight - offset * 86400 + 43200)
+        keys.append(f"{t.tm_year:04d}-{t.tm_mon:02d}-{t.tm_mday:02d}")
+    t0 = time.mktime(time.strptime(keys[0], "%Y-%m-%d"))
+    return keys, t0
+
+
 def _file_facts(con, settings: dict) -> dict[str, dict]:
     """Per file (and per sliced plate): weight, filaments, material costs and planned time."""
     facts: dict[str, dict] = {}
@@ -129,11 +157,10 @@ def _actual_filaments(planned_list: list[dict], actual: list[dict]) -> list[dict
     return out
 
 
-def compute(now: float | None = None) -> dict:
+def compute(now: float | None = None, range_key: str = "12m") -> dict:
     now = now or time.time()
-    keys = _month_keys(now)
-    t0 = time.mktime(time.strptime(keys[0] + "-01", "%Y-%m-%d"))
-    months = {k: {"key": k, "completed": 0, "failed": 0, "cost": 0.0, "filament_g": 0.0} for k in keys}
+    range_key = range_key if range_key in RANGES else "12m"
+    granularity = "day" if range_key == "30d" else "month"
     materials: dict[str, float] = defaultdict(float)
     colors: dict[str, dict] = {}
     printers: dict[str, dict] = {}
@@ -143,14 +170,33 @@ def compute(now: float | None = None) -> dict:
         settings = store.get_settings(con)
         rules = store.price_rules(settings)
         facts = _file_facts(con, settings)
+        if range_key == "30d":
+            keys, t0 = _day_keys(now, DAYS_SHORT)
+        elif range_key == "year":
+            t_now = time.localtime(now)
+            t0 = time.mktime((t_now.tm_year, 1, 1, 0, 0, 0, 0, 0, -1))
+            keys = _month_span(t0, now)
+        elif range_key == "all":
+            t0 = 0.0
+            first = con.execute(
+                """SELECT MIN(started) FROM print_jobs
+                   WHERE hidden = 0 AND status IN ('completed', 'cancelled', 'failed') AND started IS NOT NULL"""
+            ).fetchone()[0]
+            keys = _month_span(min(first, now) if first else now, now)
+        else:
+            keys = _month_keys(now)
+            t0 = time.mktime(time.strptime(keys[0] + "-01", "%Y-%m-%d"))
         jobs = con.execute(
             """SELECT printer_name, local_path, status, started, ended, duration_s, plate, filaments_json
                FROM print_jobs
                WHERE hidden = 0 AND status IN ('completed', 'cancelled', 'failed') AND started >= ?""",
             (t0,)).fetchall()
 
+    months = {k: {"key": k, "completed": 0, "failed": 0, "cost": 0.0, "filament_g": 0.0} for k in keys}
+    key_fmt = "%Y-%m-%d" if granularity == "day" else "%Y-%m"
+
     for j in jobs:
-        month = months.get(time.strftime("%Y-%m", time.localtime(j["started"])))
+        month = months.get(time.strftime(key_fmt, time.localtime(j["started"])))
         if month is None:
             continue
         per_printer = printers.setdefault(j["printer_name"] or "?", {"name": j["printer_name"] or "?",
@@ -200,8 +246,10 @@ def compute(now: float | None = None) -> dict:
 
     month_list = [months[k] for k in keys]
     for m in month_list:
-        year, mon = m["key"].split("-")
-        m["year"], m["month"] = int(year), int(mon)
+        parts = m["key"].split("-")
+        m["year"], m["month"] = int(parts[0]), int(parts[1])
+        if len(parts) == 3:
+            m["day"] = int(parts[2])
     printer_list = sorted(printers.values(), key=lambda p: -(p["completed"] + p["failed"]))
     for p in printer_list:
         p["total"] = p["completed"] + p["failed"]
@@ -220,6 +268,8 @@ def compute(now: float | None = None) -> dict:
         fam["shades"] += 1
     family_list = sorted(fam_totals.values(), key=lambda f: -f["grams"])
     return {
+        "range": range_key,
+        "granularity": granularity,
         "months": month_list,
         "max_prints": max((m["completed"] + m["failed"] for m in month_list), default=0),
         "max_cost": max((m["cost"] for m in month_list), default=0),

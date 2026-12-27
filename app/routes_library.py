@@ -16,7 +16,7 @@ import zipfile
 from pathlib import Path
 from urllib.parse import urlencode, urlsplit
 
-from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
+from fastapi import APIRouter, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, RedirectResponse
 from starlette.background import BackgroundTask
@@ -314,8 +314,8 @@ def history(request: Request, printer: str = "", status: str = "", limit: int = 
 
 
 @router.get("/statistics")
-def statistics_page(request: Request):
-    return templates.TemplateResponse(request, "statistics.html", {"st": statistics.compute()})
+def statistics_page(request: Request, period: str = Query("12m", alias="range")):
+    return templates.TemplateResponse(request, "statistics.html", {"st": statistics.compute(range_key=period)})
 
 
 @router.post("/history/delete")

@@ -181,9 +181,10 @@ The history can be switched off under “Settings” → “Print history”, e.
 printer should not get an additional MQTT connection. `PRINT_HISTORY=true` or `false` in
 the `.env` fixes the setting; the switch in the interface is then hidden.
 
-**Statistics:** the “Statistics” tab on the history page shows the last twelve months:
-finished prints, print time, filament and costs, prints per month (finished and cancelled
-or failed), costs per month, filament by material, filament by colour (switchable between
+**Statistics:** the “Statistics” tab on the history page lets you switch between the last
+30 days, the last twelve months (default), this year and all time, showing finished prints,
+print time, filament and costs, prints per day or month (finished and cancelled or failed),
+costs per day or month, filament by material, filament by colour (switchable between
 exact filament colours and colour families) and the success rate per printer.
 Filament and costs only count finished prints.
 

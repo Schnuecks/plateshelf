@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Time range selector in statistics:** `/statistics` now lets you switch between the last 30 days (daily bars), the last 12 months (default), the current year, and all time, updating all totals, charts, material/colour breakdowns, and printer rates accordingly.
 - **Filament usage by colour in statistics:** `/statistics` now includes a “Filament by colour” chart showing how much filament of each colour was used in finished prints over the last twelve months (using the actual AMS colours reported by the printer when available), switchable between exact filament colours and grouped colour families.
 - **Exclude individual printers from print history:** under Settings → Print history → Printers in history you can choose which configured printers are recorded in the print history. Excluded printers close their MQTT connection / stop history polling and skip timelapse checks, while direct file import and existing history entries remain untouched.
 - **Files that were gone for a while come back by themselves:** if the library was empty during a scan, e.g. because a network share was offline, its projects stayed hidden until “Rescan library”, and names and files assigned by hand were lost for projects without notes, tags or status. Unchanged files now reappear with the next scan, in the same project as before.

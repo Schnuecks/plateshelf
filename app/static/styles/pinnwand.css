@@ -169,8 +169,8 @@ main > .flash ~ p:not([class]) { color: var(--board-ink); }
 .bed-large, .plate-strip .bed, .extra-list .bed { border-radius: 0; border: 6px solid #fff; box-shadow: 0 4px 8px rgb(0 0 0 / .25); }
 .plate-strip .is-sliced a[aria-current=true] .bed { outline: 3px solid var(--accent); }
 .seg { border: 1px solid var(--line); border-radius: 2px; }
-.seg button { color: var(--paper-ink); }
-.seg button[aria-pressed=true] { background: var(--note-1); color: #2B2620; }
+.seg button, .seg a { color: var(--paper-ink); background: var(--surface); }
+.seg button[aria-pressed=true], .seg a[aria-current=page] { background: var(--note-1); color: #2B2620; }
 .flash { border-left: 0; background: var(--note-1); color: #2B2620; font: 700 1.3rem var(--hand); }
 .live-print { background: var(--note-1); color: #2B2620; border: 0; border-radius: 0; }
 .history-page h1, .settings-page h1, .trash-head h1, .account-page h1, .upload h1 { font: 700 3rem var(--hand); }

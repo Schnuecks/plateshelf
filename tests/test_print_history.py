@@ -690,6 +690,47 @@ def test_statistics_by_color_and_families(ready, sample):
         assert "#DE4343" in page and "#C12E1F" in page and "#000000" in page
 
 
+def test_statistics_time_ranges(ready, sample):
+    from app import main, statistics
+
+    sample(ready / "Range.gcode.3mf", [{"idx": 1, "sec": 1800, "layers": 2, "fil": [(1, "#3F8E43FF", 25.0)]}],
+           types=("PLA",), costs=("20",))
+    with store.connect() as con:
+        con.execute("INSERT INTO printer_files (printer, remote_name, size, remote_date, local_path, printer_name, "
+                    "imported) VALUES ('SER1', 'Range.gcode.3mf', 1, 'x', 'Range.gcode.3mf', 'P2S', 0)")
+    store.scan(wait=True)
+    now = time.mktime((2026, 6, 15, 12, 0, 0, 0, 0, -1))
+    # 1 recent print (5 days ago), 1 earlier this year (Feb 2026), 1 older than 12 months (Jan 2025)
+    ph.record(BAMBU, "r1", "completed", remote_name="Range.gcode.3mf",
+              started=now - 5 * 86400, ended=now - 5 * 86400 + 1800, duration_s=1800)
+    feb = time.mktime((2026, 2, 10, 12, 0, 0, 0, 0, -1))
+    ph.record(BAMBU, "r2", "completed", remote_name="Range.gcode.3mf",
+              started=feb, ended=feb + 1800, duration_s=1800)
+    old = time.mktime((2025, 1, 10, 12, 0, 0, 0, 0, -1))
+    ph.record(BAMBU, "r3", "completed", remote_name="Range.gcode.3mf",
+              started=old, ended=old + 1800, duration_s=1800)
+
+    s30 = statistics.compute(now, "30d")
+    assert s30["range"] == "30d" and s30["granularity"] == "day" and len(s30["months"]) == 30
+    assert s30["totals"]["completed"] == 1 and s30["totals"]["filament_g"] == pytest.approx(25.0)
+
+    syear = statistics.compute(now, "year")
+    assert syear["range"] == "year" and syear["granularity"] == "month" and len(syear["months"]) == 6
+    assert syear["totals"]["completed"] == 2 and syear["totals"]["filament_g"] == pytest.approx(50.0)
+
+    sall = statistics.compute(now, "all")
+    assert sall["range"] == "all" and sall["granularity"] == "month" and len(sall["months"]) == 18
+    assert sall["totals"]["completed"] == 3 and sall["totals"]["filament_g"] == pytest.approx(75.0)
+
+    # Unknown range falls back to 12m
+    sbad = statistics.compute(now, "bogus")
+    assert sbad["range"] == "12m" and len(sbad["months"]) == 12
+
+    with TestClient(main.app) as client:
+        assert "Drucke pro Tag" in client.get("/statistics?range=30d").text or "In diesem Zeitraum" in client.get("/statistics?range=30d").text
+        assert 'aria-current="page">Gesamt<' in client.get("/statistics?range=all").text
+
+
 def test_overview_in_steps(ready, sample):
     for i in range(65):
         sample(ready / f"Teil_{i:02d}.gcode.3mf", [{"idx": 1, "sec": 60, "layers": 2, "fil": [(1, "#FF0000FF", 1.0)]}])
