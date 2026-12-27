@@ -605,3 +605,16 @@ document.querySelectorAll("[data-plate-nav]").forEach((nav) => {
   if (fromHash && document.getElementById(fromHash)) select(fromHash, false);
   else apply();
 });
+
+// Statistics: switch between exact filament colours and colour families
+document.querySelectorAll("[data-color-stats]").forEach((card) => {
+  const buttons = card.querySelectorAll("[data-color-mode]");
+  const panels = card.querySelectorAll("[data-color-panel]");
+  buttons.forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const mode = btn.dataset.colorMode;
+      buttons.forEach((b) => b.setAttribute("aria-pressed", String(b === btn)));
+      panels.forEach((p) => { p.hidden = p.dataset.colorPanel !== mode; });
+    });
+  });
+});

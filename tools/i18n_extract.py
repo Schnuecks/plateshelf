@@ -58,8 +58,8 @@ def _from_tables() -> set[str]:
     found |= {"IP-Adresse", "Seriennummer", "Zugangscode", "Passwort", "API-Schlüssel"}  # field names in error messages
     found |= set(web.ROLE_LABELS.values()) | set(web.EVENT_LABELS.values())
     found |= set(web.STYLE_LABELS.values())
-    from app import passkeys
-    found |= set(passkeys.MESSAGES)
+    from app import passkeys, statistics
+    found |= set(passkeys.MESSAGES) | set(statistics.FAMILY_SWATCH)
     return found
 
 

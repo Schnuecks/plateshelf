@@ -95,6 +95,60 @@
     </section>
   </div>
 
+  {% if st.colors %}
+  {% macro color_item(c, max_g) %}
+  {% set cname = _(c.family) %}
+  {% set mats = (', ' ~ c.materials|join(', ')) if c.materials else '' %}
+  <li title="{{ cname }}{{ ' ' ~ c.color if c.color else '' }}{{ mats }}: {{ c.grams|num(0, 'g') }}">
+    <span class="bar-name bar-color-name">
+      <span class="swatch" aria-hidden="true"{% if c.color %} data-css="background: {{ c.color }}"{% endif %}></span>
+      <span class="bar-color-label">{{ cname }}{% if c.color %} <code class="color-hex">{{ c.color }}</code>{% endif %}</span>
+    </span>
+    <span class="bar-track"><span class="bar-fill bar-fill-color" data-css="width: {{ c.grams / max_g * 100 }}%{% if c.color %}; background: {{ c.color }}{% endif %}"></span></span>
+    <span class="bar-value">{{ (c.grams / 1000)|num(2, 'kg') if c.grams >= 1000 else c.grams|num(0, 'g') }}</span>
+  </li>
+  {% endmacro %}
+  <section class="chart-card" data-color-stats>
+    <div class="chart-head">
+      <h2>{{ _('Filament nach Farbe') }}</h2>
+      <div class="seg chart-seg" role="group" aria-label="{{ _('Filament nach Farbe') }}">
+        <button type="button" data-color-mode="exact" aria-pressed="true">{{ _('Exakte Farben') }}</button>
+        <button type="button" data-color-mode="family" aria-pressed="false">{{ _('Farbfamilien') }}</button>
+      </div>
+    </div>
+
+    <div data-color-panel="exact">
+      <ul class="bar-list bar-list-color">
+        {% for c in st.colors[:10] %}{{ color_item(c, st.max_color) }}{% endfor %}
+      </ul>
+      {% if st.colors|length > 10 %}
+      <details class="chart-table color-more">
+        <summary>{{ _('Alle {n} Farben anzeigen', n=st.colors|length) }}</summary>
+        <ul class="bar-list bar-list-color">
+          {% for c in st.colors[10:] %}{{ color_item(c, st.max_color) }}{% endfor %}
+        </ul>
+      </details>
+      {% endif %}
+    </div>
+
+    <div data-color-panel="family" hidden>
+      <ul class="bar-list bar-list-color">
+        {% for f in st.color_families %}
+        {% set fname = _(f.family) %}
+        <li title="{{ fname }} ({{ ngettext('{n} Farbton', '{n} Farbtöne', f.shades) }}): {{ f.grams|num(0, 'g') }}">
+          <span class="bar-name bar-color-name">
+            <span class="swatch" aria-hidden="true" data-css="background: {{ f.color }}"></span>
+            <span class="bar-color-label">{{ fname }}</span>
+          </span>
+          <span class="bar-track"><span class="bar-fill bar-fill-color" data-css="width: {{ f.grams / st.max_color_family * 100 }}%; background: {{ f.color }}"></span></span>
+          <span class="bar-value">{{ (f.grams / 1000)|num(2, 'kg') if f.grams >= 1000 else f.grams|num(0, 'g') }}</span>
+        </li>
+        {% endfor %}
+      </ul>
+    </div>
+  </section>
+  {% endif %}
+
   <section class="chart-card">
     <h2>{{ _('Erfolgsquote je Drucker') }}</h2>
     <div class="table-scroll">
