@@ -1106,3 +1106,104 @@ def test_bambu_new_print_closes_a_lost_one(ready):
     ph.BambuTracker(BAMBU).update({"print": {"gcode_state": "RUNNING", "gcode_file": "A.gcode.3mf", "task_id": "1"}})
     ph.BambuTracker(BAMBU).update({"print": {"gcode_state": "RUNNING", "gcode_file": "B.gcode.3mf", "task_id": "2"}})
     assert [(j["job_key"], j["status"]) for j in jobs()] == [("task_id:1", "cancelled"), ("task_id:2", "running")]
+
+
+def test_disabled_printers_stops_watchers_polling_timelapses_and_send(ready, monkeypatch):
+    """Excluded printers stop MQTT watchers, history polling, timelapse checks and print-send;
+    existing history entries remain untouched."""
+    from app import print_send, timelapses
+
+    monkeypatch.setenv("PRINT_HISTORY", "true")
+    monkeypatch.setenv("TIMELAPSE_IMPORT", "true")
+    monkeypatch.setenv("PRINT_SEND", "true")
+    assert ph.disabled_printers() == set() and ph.printer_enabled("SER1")
+
+    b1 = {"id": "SER1", "name": "P2S", "kind": "bambu", "ip": "192.0.2.20", "code": "11111111"}
+    b2 = {"id": "SER2", "name": "P1S", "kind": "bambu", "ip": "192.0.2.21", "code": "22222222"}
+    k1 = {"id": "moonraker:1", "name": "Voron 1", "kind": "moonraker", "ip": "192.0.2.22", "code": ""}
+    k2 = {"id": "moonraker:2", "name": "Voron 2", "kind": "moonraker", "ip": "192.0.2.23", "code": ""}
+    all_printers = [b1, b2, k1, k2]
+
+    # Existing print from SER2 stays visible after disabling SER2
+    ph.record(b2, "old-1", "completed", remote_name="Keep.gcode.3mf")
+
+    started, stopped = [], []
+
+    class FakeWatcher:
+        def __init__(self, printer):
+            self.printer = printer
+
+        def start(self):
+            started.append(self.printer["id"])
+
+        def stop(self):
+            stopped.append(self.printer["id"])
+
+    monkeypatch.setattr(ph, "BambuWatcher", FakeWatcher)
+    monkeypatch.setattr(ph, "_watchers", {})
+    ph.refresh_watchers(all_printers)
+    assert sorted(started) == ["SER1", "SER2"] and stopped == []
+
+    ph.set_disabled_printers(["SER2", "moonraker:2"])
+    assert ph.disabled_printers() == {"SER2", "moonraker:2"}
+    assert ph.printer_enabled("SER1") and not ph.printer_enabled("SER2")
+
+    # Watcher for SER2 is stopped, SER1 stays running
+    ph.refresh_watchers(all_printers)
+    assert stopped == ["SER2"] and list(ph._watchers) == ["SER1"]
+
+    # Polling skips moonraker:2
+    polled = []
+    monkeypatch.setattr(pi, "load_printers", lambda: all_printers)
+    monkeypatch.setattr(ph, "poll_moonraker", lambda p: polled.append(p["id"]))
+    ph.poll_once()
+    assert polled == ["moonraker:1"]
+
+    # Timelapse sync skips disabled printer without touching remote source
+    class BoomSource:
+        def list_timelapses(self):
+            raise AssertionError("should not be called for disabled printer")
+
+    assert timelapses.sync_for_printer(b2, BoomSource()) == 0
+
+    # Print-send only offers Bambu printers with active history
+    assert [p["id"] for p in print_send.printers()] == ["SER1"]
+
+    # Existing history entry for SER2 is preserved
+    assert [j["remote_name"] for j in ph.recent()] == ["Keep.gcode.3mf"]
+
+    # Clearing exclusion re-enables all printers
+    ph.set_disabled_printers([])
+    assert ph.disabled_printers() == set() and ph.printer_enabled("SER2")
+
+
+def test_settings_history_printers_form(ready, monkeypatch):
+    from app import main
+
+    monkeypatch.setenv("SCAN_INTERVAL", "3600")
+    monkeypatch.delenv("PRINT_HISTORY", raising=False)
+    with store.connect() as con:
+        con.execute("INSERT INTO printers (name, serial, ip, code, kind) VALUES (?, ?, ?, ?, ?)",
+                    ("P2S", "SER1", "192.0.2.20", "11111111", "bambu"))
+        con.execute("INSERT INTO printers (name, serial, ip, code, kind) VALUES (?, ?, ?, ?, ?)",
+                    ("MK4S", "prusalink:192.0.2.21", "192.0.2.21", "pw", "prusalink"))
+
+    with TestClient(main.app) as client:
+        page = client.get("/settings").text
+        assert 'id="history-printers"' in page
+        assert 'value="SER1" checked' in page and 'value="prusalink:192.0.2.21" checked' in page
+
+        r = client.post("/settings/history/printers", data={"printer": ["SER1"]}, follow_redirects=False)
+        assert r.status_code == 303 and r.headers["location"] == "/settings?history_printers=1#history-printers"
+        assert ph.disabled_printers() == {"prusalink:192.0.2.21"}
+
+        page = client.get("/settings").text
+        assert 'value="SER1" checked' in page and 'value="prusalink:192.0.2.21" checked' not in page
+
+        # Unchecking all printers disables both
+        r = client.post("/settings/history/printers", data={}, follow_redirects=False)
+        assert r.status_code == 303 and ph.disabled_printers() == {"SER1", "prusalink:192.0.2.21"}
+
+        # GET on form URL redirects cleanly to #history
+        r = client.get("/settings/history/printers", follow_redirects=False)
+        assert r.status_code == 303 and r.headers["location"] == "/settings#history"

@@ -98,7 +98,9 @@ read-only in the settings. If a printer is set in both places, the `.env` wins.
 ## Print history
 
 For printers set up for the direct import, PlateShelf records every print: start, end,
-duration, printer and outcome (finished, cancelled, failed). “History” in the top bar
+duration, printer and outcome (finished, cancelled, failed). Under Settings → Print
+history → Printers in history you can exclude individual configured printers from
+recording (direct file import and existing prints remain untouched). “History” in the top bar
 lists all prints; the project page shows the prints of its files, and the overview shows
 how often a project was printed. The overview can be sorted by “Recently printed” or
 “Most printed” and filtered by “Printed before”, “Never printed” or “Partly printed”.
