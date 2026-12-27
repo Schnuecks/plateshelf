@@ -33,11 +33,20 @@ PAGE = 60  # Projects per step in the overview; keeps large libraries fast
 
 
 @router.get("/")
-def index(request: Request, q: str = "", material: str = "", printer: str = "", status: str = "", tag: str = "",
-          sort: str = "neu", printed: str = "", limit: int = PAGE):
+def index(request: Request, q: str = "", material: str = "", color: str = "", printer: str = "", status: str = "",
+          tag: str = "", sort: str = "neu", printed: str = "", limit: int = PAGE):
     with store.connect() as con:
         projects = load_projects(con)
+    for p in projects:
+        p["color_families"] = {
+            fam for f in p["filaments"]
+            if (fam := statistics.color_family(f.get("color") or "")) != "Unbekannt"
+        }
     all_materials = sorted({m for p in projects for m in p["materials"]})
+    present_colors = {c for p in projects for c in p["color_families"]}
+    all_colors = [fam for fam in statistics.FAMILY_SWATCH if fam != "Unbekannt" and fam in present_colors]
+    if color and color not in statistics.FAMILY_SWATCH:
+        color = ""
     all_printers = sorted({m for p in projects for m in p["printers"]})
     all_tags = sorted({t for p in projects for t in p["tag_list"]}, key=str.lower)
 
@@ -48,7 +57,8 @@ def index(request: Request, q: str = "", material: str = "", printer: str = "", 
                             *(o for x in p["plates"] for o in x["objects"])]).lower()
             if ql not in hay:
                 return False
-        return ((not material or material in p["materials"]) and (not printer or printer in p["printers"])
+        return ((not material or material in p["materials"]) and (not color or color in p["color_families"])
+                and (not printer or printer in p["printers"])
                 and (status == "" or p["status"] == ("" if status == "ohne" else status))
                 and (printed != "ja" or p["prints"] > 0) and (printed != "nein" or p["prints"] == 0)
                 and (printed != "teilweise" or 0 < p["plates_printed"] < p["plate_count"])
@@ -77,10 +87,10 @@ def index(request: Request, q: str = "", material: str = "", printer: str = "", 
     more = dict(request.query_params, limit=str(limit + PAGE)) if len(shown) > limit else None
     return templates.TemplateResponse(request, "index.html", {
         "projects": shown[:limit], "hidden_count": max(0, len(shown) - limit),
-        "more_url": "/?" + urlencode(more) if more else None, "totals": totals, "q": q, "material": material, "printer": printer,
-        "status": status, "tag": tag, "sort": sort, "printed": printed, "all_materials": all_materials,
-        "all_printers": all_printers, "all_tags": all_tags, "scan": store.last_scan,
-        "psync": printer_import.state, "library_version": store.library_version(),
+        "more_url": "/?" + urlencode(more) if more else None, "totals": totals, "q": q, "material": material,
+        "color": color, "printer": printer, "status": status, "tag": tag, "sort": sort, "printed": printed,
+        "all_materials": all_materials, "all_colors": all_colors, "all_printers": all_printers, "all_tags": all_tags,
+        "scan": store.last_scan, "psync": printer_import.state, "library_version": store.library_version(),
     })
 
 
