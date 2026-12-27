@@ -167,8 +167,8 @@ main { padding-top: 1.8rem; }
 .plate-strip .is-sliced a[aria-current=true] .bed { outline: 0; box-shadow: 4px 4px 0 var(--accent); }
 .plate-info h3 { font: 900 1.1rem var(--display); }
 .seg { border: var(--bw) solid var(--stroke); border-radius: 999px; box-shadow: 3px 3px 0 var(--shadow); }
-.seg button { border-radius: 0; background: var(--surface); }
-.seg button[aria-pressed=true] { background: var(--accent); color: var(--accent-ink); }
+.seg button, .seg a { border-radius: 0; background: var(--surface); }
+.seg button[aria-pressed=true], .seg a[aria-current=page] { background: var(--accent); color: var(--accent-ink); }
 .view-toggle { border: 2px solid var(--stroke); border-radius: 999px; }
 .swatch { border: 2px solid var(--stroke); box-shadow: none; width: 1.05rem; height: 1.05rem; }
 .flash { border: var(--bw) solid var(--stroke); border-radius: 14px; box-shadow: 4px 4px 0 var(--shadow); background: var(--yellow); color: #1D1236; }

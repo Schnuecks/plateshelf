@@ -514,8 +514,8 @@ summary { cursor: pointer; font-weight: 500; }
 .viewer-live button { padding: .15rem .6rem; font-size: .8rem; }
 .viewer-panel { background: var(--surface); border-left: 1px solid var(--line); padding: 1rem 1.1rem; overflow-y: auto; display: flex; flex-direction: column; gap: 1.1rem; }
 .seg { display: flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
-.seg button { flex: 1; border-radius: 0; background: none; color: var(--ink); font-weight: 500; padding: .4rem .5rem; }
-.seg button[aria-pressed=true] { background: var(--accent); color: var(--accent-ink); }
+.seg button, .seg a { flex: 1; border-radius: 0; background: none; color: var(--ink); font-weight: 500; padding: .4rem .5rem; text-decoration: none; text-align: center; white-space: nowrap; }
+.seg button[aria-pressed=true], .seg a[aria-current=page] { background: var(--accent); color: var(--accent-ink); }
 .legend { list-style: none; margin: 0; padding: 0; }
 .legend li { border-bottom: 1px solid var(--line); }
 .legend label { display: flex; flex-wrap: wrap; align-items: center; gap: .1rem .45rem; padding: .35rem 0; cursor: pointer; font-size: .92rem; }
@@ -809,6 +809,11 @@ a.icon-btn { text-decoration: none; }
 .page-tabs a[aria-current="page"] { color: var(--ink); border-bottom-color: var(--accent); }
 
 /* Statistics */
+.stats-bar { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; margin: 0 0 .85rem; }
+.range-seg { width: fit-content; max-width: 100%; overflow-x: auto; }
+.range-seg a { flex: 0 0 auto; font-size: .84rem; padding: .3rem .75rem; }
+.column-chart.is-dense { gap: .18rem; }
+.column-chart.is-dense .column-label { font-size: .68rem; }
 .stat-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: .75rem; margin: 0 0 1.25rem; }
 .stat-tiles > div { background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: .8rem 1rem; }
 .stat-tiles dt { color: var(--muted); font-size: .85rem; }

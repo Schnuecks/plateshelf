@@ -193,9 +193,10 @@ Bambu-Drucker keine zusätzliche MQTT-Verbindung bekommen soll. `PRINT_HISTORY=t
 `false` in der `.env` legt die Einstellung fest; der Schalter in der Oberfläche
 entfällt dann.
 
-**Statistik:** Der Reiter „Statistik“ auf der Verlaufsseite zeigt die letzten zwölf
-Monate: fertige Drucke, Druckzeit, Filament und Kosten, Drucke pro Monat (fertig sowie
-abgebrochen oder fehlgeschlagen), Kosten pro Monat, Filament nach Material, Filament nach
+**Statistik:** Der Reiter „Statistik“ auf der Verlaufsseite lässt sich zwischen 30 Tagen,
+den letzten zwölf Monaten (Standard), diesem Jahr und dem gesamten Verlauf umschalten und
+zeigt fertige Drucke, Druckzeit, Filament und Kosten, Drucke pro Tag bzw. Monat (fertig sowie
+abgebrochen oder fehlgeschlagen), Kosten pro Tag bzw. Monat, Filament nach Material, Filament nach
 Farbe (umschaltbar zwischen exakten Filamentfarben und Farbfamilien) und die
 Erfolgsquote je Drucker. Filament und Kosten zählen nur fertige Drucke.
 

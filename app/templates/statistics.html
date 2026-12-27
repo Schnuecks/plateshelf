@@ -2,12 +2,12 @@
 {% block title %}{{ _('Statistik') }} – {{ APP_NAME }}{% endblock %}
 {% block back %}<a class="nav-back" href="/" data-back>{{ _('Alle Projekte') }}</a>{% endblock %}
 
-{% macro month_table(rows, caption) %}
+{% macro month_table(rows, caption, day_mode=False) %}
 <details class="chart-table">
   <summary>{{ _('Als Tabelle') }}</summary>
   <table>
     <caption class="visually-hidden">{{ caption }}</caption>
-    <thead><tr><th scope="col">{{ _('Monat') }}</th><th scope="col" class="r">{{ _('Fertig') }}</th><th scope="col" class="r">{{ _('Abgebrochen oder fehlgeschlagen') }}</th><th scope="col" class="r">{{ _('Filament') }}</th><th scope="col" class="r">{{ _('Kosten') }}</th></tr></thead>
+    <thead><tr><th scope="col">{{ _('Tag') if day_mode else _('Monat') }}</th><th scope="col" class="r">{{ _('Fertig') }}</th><th scope="col" class="r">{{ _('Abgebrochen oder fehlgeschlagen') }}</th><th scope="col" class="r">{{ _('Filament') }}</th><th scope="col" class="r">{{ _('Kosten') }}</th></tr></thead>
     <tbody>
     {% for m in rows %}
       <tr><td>{{ m|month_label(True) }}</td><td class="r">{{ m.completed }}</td><td class="r">{{ m.failed }}</td><td class="r">{{ m.filament_g|num(0, 'g') }}</td><td class="r">{{ m.cost|money }}</td></tr>
@@ -24,14 +24,28 @@
     <a href="/history">{{ _('Drucke') }}</a>
     <a href="/statistics" aria-current="page">{{ _('Statistik') }}</a>
   </nav>
-  <p class="hint">{{ _('Die letzten zwölf Monate. Filament und Kosten zählen nur fertige Drucke, jeweils mit den Angaben aus der gedruckten Datei; der Strom ergibt sich aus der tatsächlichen Druckdauer.') }}</p>
+  <div class="stats-bar">
+    <nav class="seg range-seg" aria-label="{{ _('Zeitraum') }}">
+      <a href="/statistics?range=30d"{% if st.range == '30d' %} aria-current="page"{% endif %}>{{ _('30 Tage') }}</a>
+      <a href="/statistics"{% if st.range == '12m' %} aria-current="page"{% endif %}>{{ _('12 Monate') }}</a>
+      <a href="/statistics?range=year"{% if st.range == 'year' %} aria-current="page"{% endif %}>{{ _('Dieses Jahr') }}</a>
+      <a href="/statistics?range=all"{% if st.range == 'all' %} aria-current="page"{% endif %}>{{ _('Gesamt') }}</a>
+    </nav>
+  </div>
+  {% set range_intro = {'30d': _('Die letzten 30 Tage.'), '12m': _('Die letzten zwölf Monate.'), 'year': _('Dieses Jahr.'), 'all': _('Alle aufgezeichneten Drucke.')}[st.range] %}
+  <p class="hint">{{ range_intro }} {{ _('Filament und Kosten zählen nur fertige Drucke, jeweils mit den Angaben aus der gedruckten Datei; der Strom ergibt sich aus der tatsächlichen Druckdauer.') }}</p>
 
   {% if not st.totals.completed and not st.totals.failed %}
   <div class="empty">
     <h2>{{ _('Noch keine Drucke') }}</h2>
-    <p>{{ _('Sobald ein eingerichteter Drucker etwas druckt, erscheint es hier.') }}</p>
+    <p>{{ _('In diesem Zeitraum gibt es keine Drucke.') if st.range != 'all' else _('Sobald ein eingerichteter Drucker etwas druckt, erscheint es hier.') }}</p>
   </div>
   {% else %}
+  {% set is_day = st.granularity == 'day' %}
+  {% set col_count = st.months|length %}
+  {% set prints_title = _('Drucke pro Tag') if is_day else _('Drucke pro Monat') %}
+  {% set costs_title = _('Kosten pro Tag') if is_day else _('Kosten pro Monat') %}
+  {% set step = 5 if is_day else (1 if col_count <= 14 else (2 if col_count <= 24 else 3)) %}
   <dl class="stat-tiles">
     <div><dt>{{ _('Fertige Drucke') }}</dt><dd>{{ st.totals.completed }}</dd>
       {% if st.totals.completed + st.totals.failed %}<dd class="stat-sub">{{ _('{pct} % erfolgreich', pct=(st.totals.completed / (st.totals.completed + st.totals.failed) * 100)|num(0)) }}</dd>{% endif %}</div>
@@ -41,12 +55,12 @@
   </dl>
 
   <section class="chart-card">
-    <h2>{{ _('Drucke pro Monat') }}</h2>
+    <h2>{{ prints_title }}</h2>
     <ul class="chart-legend">
       <li><span class="swatch swatch-ok" aria-hidden="true"></span>{{ _('Fertig') }}</li>
       <li><span class="swatch swatch-bad" aria-hidden="true"></span>{{ _('Abgebrochen oder fehlgeschlagen') }}</li>
     </ul>
-    <div class="column-chart" role="img" aria-label="{{ _('Drucke pro Monat') }}">
+    <div class="column-chart{{ ' is-dense' if col_count > 14 }}" role="img" aria-label="{{ prints_title }}" data-css="grid-template-columns: repeat({{ col_count }}, minmax(0, 1fr))">
       <span class="chart-max">{{ st.max_prints }}</span>
       {% for m in st.months %}
       {% set total = m.completed + m.failed %}
@@ -55,24 +69,24 @@
           {% if m.failed %}<span class="seg seg-bad" data-css="flex-grow: {{ m.failed }}"></span>{% endif %}
           {% if m.completed %}<span class="seg seg-ok" data-css="flex-grow: {{ m.completed }}"></span>{% endif %}
         </div>
-        <span class="column-label">{{ m|month_label }}</span>
+        {% if loop.index0 % step == 0 or loop.last %}<span class="column-label">{{ m|month_label }}</span>{% endif %}
       </div>
       {% endfor %}
     </div>
-    {{ month_table(st.months, _('Drucke pro Monat')) }}
+    {{ month_table(st.months, prints_title, is_day) }}
   </section>
 
   <div class="chart-row">
     <section class="chart-card">
-      <h2>{{ _('Kosten pro Monat') }}</h2>
-      <div class="column-chart column-chart-small" role="img" aria-label="{{ _('Kosten pro Monat') }}">
+      <h2>{{ costs_title }}</h2>
+      <div class="column-chart column-chart-small{{ ' is-dense' if col_count > 14 }}" role="img" aria-label="{{ costs_title }}" data-css="grid-template-columns: repeat({{ col_count }}, minmax(0, 1fr))">
         <span class="chart-max">{{ st.max_cost|money }}</span>
         {% for m in st.months %}
         <div class="column" tabindex="0" title="{{ m|month_label(True) }}: {{ m.cost|money }}">
           <div class="bar-stack" data-css="height: {{ (m.cost / st.max_cost * 100) if st.max_cost else 0 }}%">
             {% if m.cost %}<span class="seg seg-ok" data-css="flex-grow: 1"></span>{% endif %}
           </div>
-          <span class="column-label">{{ m|month_label(False, False) }}</span>
+          {% if loop.index0 % step == 0 or loop.last %}<span class="column-label">{{ m|month_label(False, False) }}</span>{% endif %}
         </div>
         {% endfor %}
       </div>

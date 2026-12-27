@@ -253,9 +253,13 @@ templates.env.globals.update(APP_NAME=APP_NAME, APP_VERSION=APP_VERSION, APP_AUT
 
 
 def month_label(month: dict, with_year: bool = False, january_year: bool = True) -> str:
-    """Short month name for charts, with the year in January (or always, if requested)."""
+    """Short month (or day) name for charts, with the year in January (or always, if requested)."""
     name = i18n.MONTHS[i18n.current()][month["month"] - 1]
     short = name if len(name) <= 4 else name[:3]
+    if "day" in month:
+        if with_year:
+            return f"{month['day']}. {short} {month['year']}" if i18n.current() == "de" else f"{month['day']} {short} {month['year']}"
+        return f"{month['day']}. {short}" if i18n.current() == "de" else f"{month['day']} {short}"
     if with_year:
         return f"{name} {month['year']}"
     return f"{short} {month['year']}" if january_year and month["month"] == 1 else short
