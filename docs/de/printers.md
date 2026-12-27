@@ -104,7 +104,10 @@ eingetragen, hat die `.env` Vorrang.
 ## Druckverlauf
 
 Für die Drucker aus dem Direktimport schreibt PlateShelf jeden Druck mit: Start, Ende,
-Dauer, Drucker und Ausgang (fertig, abgebrochen, fehlgeschlagen). „Verlauf“ in der
+Dauer, Drucker und Ausgang (fertig, abgebrochen, fehlgeschlagen). Unter Einstellungen →
+Druckverlauf → Drucker im Verlauf lassen sich einzelne eingerichtete Drucker aus der
+Aufzeichnung herausnehmen (Datei-Direktimport und bereits gespeicherte Drucke laufen bzw.
+bleiben unverändert). „Verlauf“ in der
 Titelleiste zeigt alle Drucke, die Projektseite die Drucke ihrer Dateien, die Übersicht,
 wie oft ein Projekt gedruckt wurde. Die Übersicht lässt sich nach „Zuletzt gedruckt“ oder
 „Am häufigsten gedruckt“ sortieren und nach „Schon gedruckt“, „Noch nie gedruckt“ oder

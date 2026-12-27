@@ -250,6 +250,24 @@
         </form>
         {% endif %}
 
+        {% if history_on and import_printers %}
+        <h3 id="history-printers">{{ _('Drucker im Verlauf') }}</h3>
+        <p class="hint">{{ _('Wähle aus, welche eingerichteten Drucker im Druckverlauf mitgeschrieben werden. Der Datei-Direktimport und bereits gespeicherte Drucke bleiben unberührt.') }}</p>
+        {% if request.query_params.get('history_printers') %}<p class="flash" role="status">{{ _('Gespeichert.') }}</p>{% endif %}
+        <form method="post" action="/settings/history/printers" class="history-printers-form">
+          <div class="history-printer-list">
+            {% for pr in import_printers %}
+            <label class="check">
+              <input type="checkbox" name="printer" value="{{ pr.id }}" {{ 'checked' if pr.id not in history_disabled }}>
+              <span>{{ pr.name or pr.ip }}</span>
+              <span class="printer-kind">{{ KIND_LABELS.get(pr.kind or 'bambu', 'Bambu Lab') }}</span>
+            </label>
+            {% endfor %}
+          </div>
+          <div class="section-foot"><button type="submit">{{ _('Auswahl speichern') }}</button></div>
+        </form>
+        {% endif %}
+
         <h3 id="live-view">{{ _('Live-Position in der 3D-Vorschau') }}</h3>
         <p class="hint">{{ _('Zeigt bei laufenden Drucken auf der Projektseite einen Kasten mit „Live in 3D ansehen“ und macht die Prozentangabe im Druckverlauf zum Link. Die 3D-Vorschau zeigt dann, wo der Druck gerade ist.') }}</p>
         {% if request.query_params.get('live') %}<p class="flash" role="status">{{ _('Gespeichert.') }}</p>{% endif %}

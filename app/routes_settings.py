@@ -67,6 +67,7 @@ def _render_settings(request: Request, error: str = "", form_rows: list | None =
         "import_dir": printer_import.import_dir(),
         "thumbs_mode": render.mode(settings),
         "history_on": print_history.enabled(), "history_env": print_history.env_setting(),
+        "history_disabled": print_history.disabled_printers(),
         "send_on": print_send.enabled(), "send_env": print_send.env_setting(),
         "live_on": print_history.live_view_enabled(),
         "timelapse_on": timelapses.enabled(), "timelapse_env": timelapses.env_setting(),
@@ -84,6 +85,7 @@ def _render_settings(request: Request, error: str = "", form_rows: list | None =
 
 @router.get("/settings/printers")
 @router.get("/settings/history")
+@router.get("/settings/history/printers")
 @router.get("/settings/timelapses")
 @router.get("/settings/users")
 @router.get("/settings/tokens")
@@ -197,6 +199,15 @@ def history_settings_save(enabled: str = Form("")):
     if print_history.env_setting() is None:
         print_history.set_enabled(enabled == "1")
     return RedirectResponse("/settings?history=1#history", status_code=303)
+
+
+@router.post("/settings/history/printers")
+async def history_printers_save(request: Request):
+    form = await request.form()
+    selected = set(form.getlist("printer"))
+    configured = [p["id"] for p in printer_import.load_printers()]
+    print_history.set_disabled_printers(pid for pid in configured if pid not in selected)
+    return RedirectResponse("/settings?history_printers=1#history-printers", status_code=303)
 
 
 @router.post("/settings/live-view")

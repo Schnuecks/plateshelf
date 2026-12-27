@@ -68,10 +68,12 @@ def set_enabled(on: bool) -> None:
 
 
 def printers() -> list[dict]:
-    """Bambu printers that could receive a print (credentials readable); none while switched off."""
+    """Bambu printers that could receive a print (credentials readable, history active); none while switched off."""
     if not enabled():
         return []
-    return [p for p in printer_import.load_printers() if p["kind"] == "bambu" and not p.get("code_error")]
+    disabled = print_history.disabled_printers()
+    return [p for p in printer_import.load_printers()
+            if p["kind"] == "bambu" and not p.get("code_error") and p["id"] not in disabled]
 
 
 def _watcher(printer_id: str):

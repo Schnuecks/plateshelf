@@ -54,6 +54,30 @@ def set_enabled(on: bool) -> None:
     _wakeup.set()
 
 
+def disabled_printers() -> set[str]:
+    """Printer IDs excluded from the print history in the settings."""
+    raw = store.get_settings().get("druckverlauf_aus")
+    if not raw or not isinstance(raw, str):
+        return set()
+    try:
+        items = json.loads(raw)
+    except ValueError:
+        return set()
+    return {str(x) for x in items if isinstance(x, str) and x} if isinstance(items, list) else set()
+
+
+def printer_enabled(printer_id: str) -> bool:
+    """Whether the print history is active for this printer."""
+    return enabled() and printer_id not in disabled_printers()
+
+
+def set_disabled_printers(ids) -> None:
+    """Save which printers are excluded from the print history and apply immediately."""
+    clean = sorted({str(x) for x in ids if x})
+    store.save_settings({"druckverlauf_aus": json.dumps(clean) if clean else None})
+    _wakeup.set()
+
+
 def interval() -> int:
     return max(15, int(os.environ.get("PRINT_HISTORY_INTERVAL", "60")))
 
@@ -901,7 +925,9 @@ _watchers: dict[str, tuple[tuple, BambuWatcher]] = {}
 
 def refresh_watchers(printers: list[dict]) -> None:
     """Adapt the MQTT connections to the configured Bambu printers."""
-    wanted = {p["id"]: p for p in printers if p.get("kind", "bambu") == "bambu" and not p.get("code_error")} \
+    disabled = disabled_printers()
+    wanted = {p["id"]: p for p in printers
+              if p.get("kind", "bambu") == "bambu" and not p.get("code_error") and p["id"] not in disabled} \
         if enabled() else {}
     for pid in list(_watchers):
         config, watcher = _watchers[pid]
@@ -928,10 +954,11 @@ def _poll(p: dict) -> None:
 
 def poll_once() -> None:
     """Poll all printers concurrently: one that is switched off does not slow down the others.
-    Printers with unreadable credentials are skipped; the import reports that in the settings."""
+    Printers with unreadable credentials or disabled in the print history are skipped."""
     printers = printer_import.load_printers()
     refresh_watchers(printers)
-    todo = [p for p in printers if p["kind"] in POLLERS and not p.get("code_error")]
+    disabled = disabled_printers()
+    todo = [p for p in printers if p["kind"] in POLLERS and not p.get("code_error") and p["id"] not in disabled]
     threads = [threading.Thread(target=_poll, args=(p,), daemon=True) for p in todo]
     for t in threads:
         t.start()
