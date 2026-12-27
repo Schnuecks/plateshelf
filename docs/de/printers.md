@@ -195,7 +195,8 @@ entfällt dann.
 
 **Statistik:** Der Reiter „Statistik“ auf der Verlaufsseite zeigt die letzten zwölf
 Monate: fertige Drucke, Druckzeit, Filament und Kosten, Drucke pro Monat (fertig sowie
-abgebrochen oder fehlgeschlagen), Kosten pro Monat, Filament nach Material und die
+abgebrochen oder fehlgeschlagen), Kosten pro Monat, Filament nach Material, Filament nach
+Farbe (umschaltbar zwischen exakten Filamentfarben und Farbfamilien) und die
 Erfolgsquote je Drucker. Filament und Kosten zählen nur fertige Drucke.
 
 ## Erneut drucken (Bambu Lab)

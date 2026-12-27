@@ -183,7 +183,8 @@ the `.env` fixes the setting; the switch in the interface is then hidden.
 
 **Statistics:** the “Statistics” tab on the history page shows the last twelve months:
 finished prints, print time, filament and costs, prints per month (finished and cancelled
-or failed), costs per month, filament by material and the success rate per printer.
+or failed), costs per month, filament by material, filament by colour (switchable between
+exact filament colours and colour families) and the success rate per printer.
 Filament and costs only count finished prints.
 
 ## Print again (Bambu Lab)

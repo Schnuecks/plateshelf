@@ -638,6 +638,56 @@ def test_statistics_counts_only_printed_plate_and_actual_filament(ready, sample)
     st = statistics.compute(now)
     assert st["totals"]["filament_g"] == pytest.approx(20.0)
     assert st["materials"] == [{"name": "PETG", "grams": pytest.approx(20.0)}]
+    assert st["colors"] == [{"color": "#0000FF", "family": "Blau", "grams": pytest.approx(20.0), "materials": ["PETG"]}]
+    assert st["color_families"] == [{"family": "Blau", "color": statistics.FAMILY_SWATCH["Blau"],
+                                     "grams": pytest.approx(20.0), "shades": 1}]
+
+
+def test_statistics_by_color_and_families(ready, sample):
+    from app import main, statistics
+
+    assert statistics.normalize_color("#ff00aaff") == "#FF00AA"
+    assert statistics.normalize_color("#0f8") == "#00FF88"
+    assert statistics.normalize_color("invalid") == ""
+    assert statistics.color_family("#000000") == "Schwarz"
+    assert statistics.color_family("#FFFFFF") == "Weiß"
+    assert statistics.color_family("#CBC6B8") == "Grau"
+    assert statistics.color_family("#DE4343") == "Rot"
+    assert statistics.color_family("#C12E1F") == "Rot"
+    assert statistics.color_family("#61B0FF") == "Blau"
+    assert statistics.color_family("#3F8E43") == "Grün"
+    assert statistics.color_family("#6F5034") == "Braun"
+    assert statistics.color_family("") == "Unbekannt"
+
+    sample(ready / "Colors.gcode.3mf", [
+        {"idx": 1, "sec": 1800, "layers": 2,
+         "fil": [(1, "#DE4343FF", 30.0), (2, "#C12E1FFF", 15.0), (3, "#000000FF", 50.0)]},
+    ], colours=("#DE4343FF", "#C12E1FFF", "#000000FF"), types=("PLA", "PETG", "PLA"), costs=("20", "25", "20"))
+    with store.connect() as con:
+        con.execute("INSERT INTO printer_files (printer, remote_name, size, remote_date, local_path, printer_name, "
+                    "imported) VALUES ('SER1', 'Colors.gcode.3mf', 1, 'x', 'Colors.gcode.3mf', 'P2S', 0)")
+    store.scan(wait=True)
+    now = time.time()
+    ph.record(BAMBU, "col1", "completed", remote_name="Colors.gcode.3mf", plate=1,
+              started=now - 3600, ended=now - 1800, duration_s=1800)
+    with store.connect() as con:
+        con.execute("UPDATE print_jobs SET local_path = 'Colors.gcode.3mf' WHERE job_key = 'col1'")
+
+    st = statistics.compute(now)
+    assert [(c["color"], c["family"], round(c["grams"], 1)) for c in st["colors"]] == [
+        ("#000000", "Schwarz", 50.0),
+        ("#DE4343", "Rot", 30.0),
+        ("#C12E1F", "Rot", 15.0),
+    ]
+    assert [(f["family"], round(f["grams"], 1), f["shades"]) for f in st["color_families"]] == [
+        ("Schwarz", 50.0, 1),
+        ("Rot", 45.0, 2),
+    ]
+    with TestClient(main.app) as client:
+        page = client.get("/statistics").text
+        assert "Filament nach Farbe" in page
+        assert "Exakte Farben" in page and "Farbfamilien" in page
+        assert "#DE4343" in page and "#C12E1F" in page and "#000000" in page
 
 
 def test_overview_in_steps(ready, sample):

@@ -9,13 +9,76 @@ planned print time.
 """
 from __future__ import annotations
 
+import colorsys
 import json
+import re
 import time
 from collections import defaultdict
 
 from . import print_history, printer_import, store
 
 MONTHS = 12
+_HEX_RE = re.compile(r"^#?([0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$")
+
+FAMILY_SWATCH = {
+    "Schwarz": "#1F2328",
+    "Weiß": "#F4F5F7",
+    "Grau": "#8B949E",
+    "Rot": "#D94038",
+    "Orange": "#F07A28",
+    "Gelb": "#E6B800",
+    "Braun": "#7C5638",
+    "Grün": "#3A944C",
+    "Türkis": "#2BA8A4",
+    "Blau": "#3B82D6",
+    "Violett": "#7E57C2",
+    "Rosa": "#E0639F",
+    "Unbekannt": "#7A828C",
+}
+
+
+def normalize_color(value: str | None) -> str:
+    """Normalise #RGB, #RRGGBB or #RRGGBBAA to uppercase #RRGGBB, or '' if missing/invalid."""
+    m = _HEX_RE.match((value or "").strip())
+    if not m:
+        return ""
+    raw = m.group(1).upper()
+    if len(raw) == 3:
+        raw = "".join(c * 2 for c in raw)
+    return f"#{raw[:6]}"
+
+
+def color_family(hex_color: str) -> str:
+    """Group a normalised #RRGGBB colour into a coarse colour family (German key for gettext)."""
+    col = normalize_color(hex_color)
+    if not col:
+        return "Unbekannt"
+    r, g, b = (int(col[i:i + 2], 16) / 255.0 for i in (1, 3, 5))
+    h_unit, lightness, sat = colorsys.rgb_to_hls(r, g, b)
+    if lightness < 0.14:
+        return "Schwarz"
+    if lightness > 0.95 or (lightness > 0.89 and sat < 0.22):
+        return "Weiß"
+    if sat < 0.18:
+        return "Grau"
+    h = h_unit * 360.0
+    if 15.0 <= h < 45.0 and (lightness < 0.45 or (lightness < 0.65 and sat < 0.55)):
+        return "Braun"
+    if h < 15.0 or h >= 345.0:
+        return "Rosa" if lightness > 0.68 else "Rot"
+    if h < 42.0:
+        return "Orange"
+    if h < 68.0:
+        return "Gelb"
+    if h < 162.0:
+        return "Grün"
+    if h < 198.0:
+        return "Türkis"
+    if h < 258.0:
+        return "Blau"
+    if h < 305.0:
+        return "Violett"
+    return "Rosa"
 
 
 def _month_keys(now: float) -> list[str]:
@@ -72,6 +135,7 @@ def compute(now: float | None = None) -> dict:
     t0 = time.mktime(time.strptime(keys[0] + "-01", "%Y-%m-%d"))
     months = {k: {"key": k, "completed": 0, "failed": 0, "cost": 0.0, "filament_g": 0.0} for k in keys}
     materials: dict[str, float] = defaultdict(float)
+    colors: dict[str, dict] = {}
     printers: dict[str, dict] = {}
     totals = {"completed": 0, "failed": 0, "hours": 0.0, "filament_g": 0.0, "cost": 0.0, "has_cost": False}
 
@@ -124,7 +188,15 @@ def compute(now: float | None = None) -> dict:
         totals["filament_g"] += weight_g
         totals["has_cost"] = True
         for f in fils:
-            materials[f.get("type") or "?"] += f.get("used_g") or 0
+            used = f.get("used_g") or 0
+            mat = f.get("type") or "?"
+            materials[mat] += used
+            if used > 0:
+                col = normalize_color(f.get("color"))
+                entry = colors.setdefault(col, {"grams": 0.0, "materials": set()})
+                entry["grams"] += used
+                if mat != "?":
+                    entry["materials"].add(mat)
 
     month_list = [months[k] for k in keys]
     for m in month_list:
@@ -135,12 +207,28 @@ def compute(now: float | None = None) -> dict:
         p["total"] = p["completed"] + p["failed"]
         p["rate"] = p["completed"] / p["total"] * 100 if p["total"] else 0
     material_list = sorted(({"name": k, "grams": v} for k, v in materials.items() if v > 0), key=lambda m: -m["grams"])
+    color_list = sorted(
+        ({"color": col, "family": color_family(col), "grams": d["grams"], "materials": sorted(d["materials"])}
+         for col, d in colors.items() if d["grams"] > 0),
+        key=lambda c: -c["grams"],
+    )
+    fam_totals: dict[str, dict] = {}
+    for c in color_list:
+        fam = fam_totals.setdefault(c["family"], {"family": c["family"], "color": FAMILY_SWATCH[c["family"]],
+                                                  "grams": 0.0, "shades": 0})
+        fam["grams"] += c["grams"]
+        fam["shades"] += 1
+    family_list = sorted(fam_totals.values(), key=lambda f: -f["grams"])
     return {
         "months": month_list,
         "max_prints": max((m["completed"] + m["failed"] for m in month_list), default=0),
         "max_cost": max((m["cost"] for m in month_list), default=0),
         "materials": material_list,
         "max_material": material_list[0]["grams"] if material_list else 0,
+        "colors": color_list,
+        "max_color": color_list[0]["grams"] if color_list else 0,
+        "color_families": family_list,
+        "max_color_family": family_list[0]["grams"] if family_list else 0,
         "printers": printer_list,
         "totals": totals,
     }
