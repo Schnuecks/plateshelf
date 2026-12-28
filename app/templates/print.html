@@ -10,6 +10,7 @@
 
   <dl class="assign-facts">
     <div><dt>{{ _('Datei') }}</dt><dd>{{ file.path.split('/')[-1] }}</dd></div>
+    {% if file.printer %}<div><dt>{{ _('Gesliced für') }}</dt><dd>{{ file.printer }}{% if file.nozzle %}, {{ _('Düse {mm} mm', mm=file.nozzle) }}{% endif %}</dd></div>{% endif %}
     <div><dt>{{ _('Zeit') }}</dt><dd>{{ plate.prediction_s|duration }}</dd></div>
     <div><dt>{{ _('Gewicht') }}</dt><dd>{{ plate.weight_g|num(1, 'g') }}</dd></div>
   </dl>
@@ -21,7 +22,7 @@
   <form method="get" class="settings-section print-choose">
     <label>{{ _('Drucker') }}
       <select name="printer" data-autosubmit>
-        {% for p in printers %}<option value="{{ p.id }}" {{ 'selected' if p.id == printer.id }}>{{ p.name }}</option>{% endfor %}
+        {% for p in printers %}<option value="{{ p.id }}" {{ 'selected' if p.id == printer.id }}>{{ p.name }}{% if p.model and p.model.removeprefix('Bambu Lab ')|lower not in p.name|lower %} ({{ p.model }}){% endif %}</option>{% endfor %}
       </select>
     </label>
     <noscript><button type="submit">{{ _('Auswählen') }}</button></noscript>
@@ -38,6 +39,12 @@
     <a href="/history">{{ _('Druckverlauf') }}</a></p>
   {% elif not idle %}
   <p class="warn">{{ _('{name} ist gerade beschäftigt ({state}). Starten geht erst, wenn er frei ist.', name=printer.name, state=gcode_state) }}</p>
+  {% endif %}
+
+  {% if model_match == 'other' %}
+  <p class="warn">{{ _('Diese Platte ist für {file} gesliced, {name} ist aber ein {model}. Der Druck kann misslingen oder den Drucker beschädigen. Sicherer ist es, sie für diesen Drucker neu zu slicen.', file=file.printer, name=printer.name, model=printer.model) }}</p>
+  {% elif model_match == 'similar' %}
+  <p class="hint">{{ _('Diese Platte ist für {file} gesliced, {name} ist ein {model}. Bambu Studio behandelt beide Modelle als austauschbar.', file=file.printer, name=printer.name, model=printer.model) }}</p>
   {% endif %}
 
   <form method="post" action="/print/{{ file.id }}/{{ plate.idx }}" class="settings-section print-form">
@@ -74,6 +81,10 @@
 
     <label class="check print-confirm"><input type="checkbox" name="bed_clear" value="1" required>
       {{ _('Das Druckbett ist leer und die richtige Druckplatte liegt auf.') }}</label>
+    {% if model_match == 'other' %}
+    <label class="check print-confirm"><input type="checkbox" name="other_model" value="1" required>
+      {{ _('Trotzdem drucken, obwohl die Platte für einen anderen Drucker gesliced ist.') }}</label>
+    {% endif %}
 
     <div class="section-foot assign-actions">
       <a href="{{ back }}">{{ _('Abbrechen') }}</a>

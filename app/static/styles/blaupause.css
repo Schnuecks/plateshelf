@@ -30,18 +30,19 @@
   --bed-dark-grain: #CBD5E4;
   --viewer-bg: #F1F3EE;
   --warn: #C0261F;
+  --done: #1C6B3C;            /* green pencil */
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     --bg: #0F3B7A; --surface: #12437F; --ink: #EAF2FF; --muted: #A9C2EA; --line: #D7E6FF;
     --grid-minor: rgb(215 230 255 / .08); --grid-major: rgb(215 230 255 / .18); --accent: #FFA398; --accent-ink: #0F3B7A;
-    --bed: #0C3268; --bed-grain: #0C3268; --bed-dark: #3F6AA3; --bed-dark-grain: #3F6AA3; --viewer-bg: #0F3B7A; --warn: #FFB8AF;
+    --bed: #0C3268; --bed-grain: #0C3268; --bed-dark: #3F6AA3; --bed-dark-grain: #3F6AA3; --viewer-bg: #0F3B7A; --warn: #FFB8AF; --done: #9BE8B4;
   }
 }
 :root[data-theme="dark"] {
   --bg: #0F3B7A; --surface: #12437F; --ink: #EAF2FF; --muted: #A9C2EA; --line: #D7E6FF;
   --grid-minor: rgb(215 230 255 / .08); --grid-major: rgb(215 230 255 / .18); --accent: #FFA398; --accent-ink: #0F3B7A;
-  --bed: #0C3268; --bed-grain: #0C3268; --bed-dark: #3F6AA3; --bed-dark-grain: #3F6AA3; --viewer-bg: #0F3B7A; --warn: #FFB8AF;
+  --bed: #0C3268; --bed-grain: #0C3268; --bed-dark: #3F6AA3; --bed-dark-grain: #3F6AA3; --viewer-bg: #0F3B7A; --warn: #FFB8AF; --done: #9BE8B4;
 }
 
 /* Grid paper: 5 mm and 25 mm */
@@ -55,7 +56,7 @@ body {
   background-attachment: fixed;
   font-size: 16px; letter-spacing: .01em;
 }
-::selection { background: var(--accent); color: #fff; }
+::selection { background: var(--accent); color: var(--accent-ink); }
 a { color: var(--ink); text-decoration-style: dashed; text-underline-offset: .2em; }
 a:hover { color: var(--accent); }
 
@@ -69,7 +70,7 @@ input::placeholder { color: var(--muted); }
 input:focus, select:focus, textarea:focus { outline: 1.5px dashed var(--accent); outline-offset: 3px; }
 button, .button { background: var(--ink); color: var(--bg); border-radius: 0; font: 400 .85rem/1.1 var(--font);
   text-transform: uppercase; letter-spacing: .14em; padding: .6rem 1.1rem; }
-button:hover, .button:hover { background: var(--accent); color: #fff; }
+button:hover, .button:hover { background: var(--accent); color: var(--accent-ink); }
 button.quiet, button.danger-quiet, .icon-btn, .lang-menu .menu button, .nav-menu-list .settings-link, .card-select,
 .view-toggle button, .seg button, .play-speed, .live-more {
   background: none; color: inherit; text-transform: none; letter-spacing: 0;

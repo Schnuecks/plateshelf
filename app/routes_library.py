@@ -548,7 +548,11 @@ def move_file(fid: int, target: str = Form(...), new_name: str = Form("")):
             if not con.execute("SELECT 1 FROM projects WHERE id = ?", (target_id,)).fetchone():
                 raise HTTPException(404, _("Zielprojekt nicht gefunden"))
         con.execute("UPDATE files SET project_id = ?, pinned = 1 WHERE id = ?", (target_id, fid))
-    return RedirectResponse(f"/p/{target_id}", status_code=303)
+        old_id = row["project_id"]
+        # Last file of its project: the project would disappear together with its notes, tags and status
+        taken_over = (old_id not in (None, target_id) and not store.visible_files(con, old_id)
+                      and store.absorb_project(con, old_id, target_id))
+    return RedirectResponse(f"/p/{target_id}{'?absorbed=1' if taken_over else ''}", status_code=303)
 
 
 MAX_UPLOAD_MB = int(os.environ.get("MAX_UPLOAD_MB", "1024"))

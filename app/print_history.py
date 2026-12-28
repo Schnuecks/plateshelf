@@ -174,8 +174,13 @@ def _resolve_import(con, printer_id: str, remote_name: str | None, plate: int | 
         return {x["idx"] for x in con.execute("""SELECT p.idx FROM plates p JOIN files f ON f.id = p.file_id
                                                  WHERE f.path = ? AND p.sliced = 1""", (r["local_path"],))}
 
-    candidates = [r for r in imports if plate in plates_of(r)]
     if remote_name:  # project name known: same plate of the same project, the closest in time if several
+        # Files sent by "Print again" count here as well: the printer reports the name they were sent under
+        sent = [dict(r) for r in con.execute(
+            """SELECT pf.local_path, pf.remote_name, pf.imported AS at FROM printer_files pf
+               JOIN files f ON f.path = pf.local_path AND f.missing = 0 WHERE pf.printer = ? AND pf.sent = 1""",
+            (printer_id,))]
+        candidates = [r for r in imports + sent if plate in plates_of(r)]
         wanted = _norm(remote_name)
         named = [r for r in candidates if _norm(r["remote_name"] or "") == wanted
                  or _norm(_PLATE_SUFFIX.sub("", r["local_path"].rsplit("/", 1)[-1])) == wanted]
@@ -204,6 +209,13 @@ def _resolve_import(con, printer_id: str, remote_name: str | None, plate: int | 
     return last["local_path"]
 
 
+def _sent_names(con, local: str) -> set[str]:
+    """Names under which "Print again" would send this file to a printer."""
+    from .print_send import remote_name  # print_send imports this module
+    row = con.execute("SELECT id FROM files WHERE path = ?", (local,)).fetchone()
+    return {_norm(remote_name(local)), _norm(remote_name(local, row["id"] if row else None))}
+
+
 def _guessed(con, job) -> bool:
     """Match based on import time only (the name doesn't match the file)."""
     local = job["local_path"] or ""
@@ -211,11 +223,26 @@ def _guessed(con, job) -> bool:
         return False  # only the plate is known (prints from 0.7.4 to 0.7.11)
     base = _norm(_PLATE_SUFFIX.sub("", local.rsplit("/", 1)[-1]))
     name = job["remote_name"] or ""
-    if name and (_norm(name.rsplit("/", 1)[-1]) == base or con.execute(
+    if name and (_norm(name.rsplit("/", 1)[-1]) in (base, *_sent_names(con, local)) or con.execute(
             "SELECT 1 FROM printer_files WHERE printer = ? AND remote_name = ? AND local_path = ?",
             (job["printer"], name, local)).fetchone()):
         return False
     return True
+
+
+def follow_file(con, old: str, new: str) -> None:
+    """A library file was renamed or moved: its prints and printer entries follow. The caller holds _lock."""
+    jobs = con.execute("SELECT * FROM print_jobs WHERE local_path = ?", (old,)).fetchall()
+    sure = [job for job in jobs if not job["manual"] and not _guessed(con, job)]
+    con.execute("UPDATE print_jobs SET local_path = ? WHERE local_path = ?", (new, old))
+    con.execute("UPDATE printer_files SET local_path = ? WHERE local_path = ?", (new, old))
+    if con.execute("SELECT 1 FROM printer_imports WHERE local_path = ?", (new,)).fetchone():
+        con.execute("DELETE FROM printer_imports WHERE local_path = ?", (old,))
+    else:
+        con.execute("UPDATE printer_imports SET local_path = ? WHERE local_path = ?", (new, old))
+    for job in sure:  # matched by a name the file no longer has: link_pending must not guess again
+        if _guessed(con, {**dict(job), "local_path": new}):
+            con.execute("UPDATE print_jobs SET manual = 1 WHERE id = ?", (job["id"],))
 
 
 def _apply_project_status(con, job) -> None:

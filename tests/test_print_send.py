@@ -74,7 +74,7 @@ def plate(lib, sample):
     path.parent.mkdir()
     sample(path, [{"idx": 1, "sec": 3600, "layers": 50, "fil": [(1, "#FFFFFF", 30.0), (2, "#6F5034", 5.0)]},
                   {"idx": 2, "sec": 600, "layers": 10, "fil": [(1, "#FFFFFF", 4.0)]}],
-           types=("PLA", "PLA"), colours=("#FFFFFFFF", "#6F5034FF"))
+           types=("PLA", "PLA"), colours=("#FFFFFFFF", "#6F5034FF"), printer="Bambu Lab P2S")
     store.scan(wait=True)
     with store.connect() as con:
         return con.execute("SELECT id, project_id FROM files").fetchone()
@@ -93,6 +93,33 @@ def test_suggest_matches_type_and_closest_colour():
     assert ps.suggest(filaments, ps.trays(AMS)) == {1: 1, 2: 0, 3: None}
 
 
+def test_suggest_keeps_the_tray_with_the_exact_colour():
+    loaded = [{"slot": 0, "type": "PLA", "color": "#F2C94C"}, {"slot": 2, "type": "PLA", "color": "#FF0000"}]
+    # slot 2 needs more filament and is closer to yellow than to red, but yellow belongs to slot 1
+    filaments = [{"slot": 1, "type": "PLA", "color": "#F2C94C", "used_g": 3.0},
+                 {"slot": 2, "type": "PLA", "color": "#2D9C74", "used_g": 3.6}]
+    assert ps.suggest(filaments, loaded) == {1: 0, 2: 2}
+    # the same colour twice in the file, once in the AMS: both use that tray instead of the red one
+    filaments[1]["color"] = "#F2C94C"
+    assert ps.suggest(filaments, loaded) == {1: 0, 2: 0}
+    # more filaments than trays: the closest one is used again
+    third = {"slot": 3, "type": "PLA", "color": "#EE1111", "used_g": 1}
+    assert ps.suggest([filaments[0], {**filaments[1], "color": "#FF0000"}, third], loaded) == {1: 0, 2: 2, 3: 2}
+
+
+def test_model_from_serial_number():
+    assert ps.model("22E00A000000001") == "Bambu Lab P2S" and ps.model("SER1") is None
+    assert ps.model_match("01P00A1", "Bambu Lab P1S") == "same"
+    assert ps.model_match("00M00A1", "Bambu Lab P1S") == "similar"  # interchangeable in Bambu Studio
+    assert ps.model_match("03000A1", "Bambu Lab P1S") == "other"
+    assert ps.model_match("SER1", "Bambu Lab P1S") is None and ps.model_match("03000A1", "") is None
+    assert ps.model_match("03000A1", "O1C") is None  # only an internal code: nothing to compare
+    mini, x1c, new = {"id": "03000A1"}, {"id": "00M00A1"}, {"id": "99900A1"}
+    assert ps.best_printer([mini, x1c], "Bambu Lab P1S") is x1c
+    assert ps.best_printer([mini, new], "Bambu Lab P1S") is new  # unknown model: better than a wrong one
+    assert ps.best_printer([mini, x1c], "") is mini and ps.best_printer([], "Bambu Lab P1S") is None
+
+
 def test_command_for_new_and_old_models():
     new = ps.command(P2S["id"], "Vase.gcode.3mf", 2, {1: 1, 2: 16})["print"]
     assert new["url"] == "ftp:///Vase.gcode.3mf" and new["param"] == "Metadata/plate_2.gcode"
@@ -105,6 +132,7 @@ def test_command_for_new_and_old_models():
 def test_remote_name_is_safe():
     assert ps.remote_name("Vase/Vase mit Henkel (v2).gcode.3mf") == "Vase_mit_Henkel_v2.gcode.3mf"
     assert ps.remote_name("../../etc/passwd.gcode.3mf") == "passwd.gcode.3mf"
+    assert ps.remote_name("花瓶.gcode.3mf", 12) == "plateshelf_12.gcode.3mf"
 
 
 def test_send_uploads_and_starts(plate, printer):
@@ -259,3 +287,151 @@ def test_print_form_ignores_error_query_and_bad_slot_values(plate, printer, monk
         r = client.post(f"/print/{plate['id']}/1",
                         data={"printer": P2S["id"], "slot_1": "--1", "slot_2": "abc", "bed_clear": "1"})
         assert r.status_code == 200 and "Fach" in r.text
+
+
+def _other_model(fid):
+    with store.connect() as con:
+        con.execute("UPDATE files SET printer = 'Bambu Lab A1 mini' WHERE id = ?", (fid,))
+
+
+def test_file_for_another_model_needs_confirmation(plate, printer, monkeypatch):
+    from app import main
+    watcher, ftp = printer
+    with TestClient(main.app) as client:
+        page = client.get(f"/print/{plate['id']}/1").text
+        assert "Gesliced für" in page and "Bambu Lab P2S" in page and 'name="other_model"' not in page
+        _other_model(plate["id"])
+        page = client.get(f"/print/{plate['id']}/1").text
+        assert "für Bambu Lab A1 mini gesliced, P2S ist aber ein Bambu Lab P2S" in page and 'name="other_model"' in page
+        data = {"printer": P2S["id"], "slot_1": "1", "slot_2": "0", "bed_clear": "1"}
+        r = client.post(f"/print/{plate['id']}/1", data=data)
+        assert r.status_code == 200 and "Bitte bestätige, dass du sie trotzdem" in r.text
+        assert not ftp.stored and not watcher.client.sent
+        r = client.post(f"/print/{plate['id']}/1", data={**data, "other_model": "1"}, follow_redirects=False)
+        assert r.status_code == 303 and watcher.client.sent
+
+
+def test_printer_the_file_was_sliced_for_is_preselected(plate, printer, monkeypatch):
+    from app import main
+    mini = {**P2S, "name": "Kleiner", "id": "03000A000000001"}
+    monkeypatch.setattr(pi, "load_printers", lambda: [mini, P2S])
+    with TestClient(main.app) as client:
+        page = client.get(f"/print/{plate['id']}/1").text
+        assert f'<option value="{P2S["id"]}" selected>P2S</option>' in page
+        assert f'<option value="{mini["id"]}" >Kleiner (Bambu Lab A1 mini)</option>' in page
+        assert f'<option value="{mini["id"]}" selected>' in client.get(f"/print/{plate['id']}/1?printer={mini['id']}").text
+
+
+class SdCard(FakeFtp):
+    """FakeFtp that also lists and returns what was stored, like the printer's SD card."""
+
+    def __init__(self, files=None):
+        super().__init__()
+        self.files = files or {}  # name -> (content, date)
+
+    def storbinary(self, cmd, fh, blocksize=None):
+        super().storbinary(cmd, fh, blocksize)
+        self.files[cmd.removeprefix("STOR /")] = (self.stored[cmd], "Dec 28 20:00")
+
+    def retrlines(self, cmd, cb):
+        if cmd != "LIST /":
+            import ftplib
+            raise ftplib.error_perm("550")
+        for name, (content, date) in self.files.items():
+            cb(f"-rwxr-xr-x    1 103      107  {len(content):>12} {date} {name}")
+
+    def retrbinary(self, cmd, cb, blocksize=8192):
+        cb(self.files[cmd.removeprefix("RETR /")][0])
+
+
+def _files():
+    with store.connect() as con:
+        return sorted(r["path"] for r in con.execute("SELECT path FROM files WHERE missing = 0"))
+
+
+def _jobs():
+    with store.connect() as con:
+        return [r["local_path"] for r in con.execute("SELECT local_path FROM print_jobs ORDER BY id")]
+
+
+def test_sent_file_is_not_imported_back(lib, sample, printer):
+    """Print again: the file on the printer is the library file, not a new project."""
+    path = "Mein Würfel.gcode.3mf"
+    sample(lib / path, [{"idx": 1, "sec": 60, "layers": 2, "fil": [(1, "#FFFFFFFF", 1.0)]}], printer="Bambu Lab P2S")
+    store.scan(wait=True)
+    with store.connect() as con:
+        fid = con.execute("SELECT id FROM files").fetchone()["id"]
+    card = SdCard()
+    assert ps.send(P2S, fid, 1, {1: 1}, connect=lambda _p: card) == "Mein_W_rfel.gcode.3mf"
+    # the printer reports the start: matched to the library file right away
+    ph.record(P2S, "1", "running", remote_name="Mein_W_rfel", plate=1)
+    assert _jobs() == [path]
+    for _ in range(2):
+        assert pi.sync_printer(P2S, connect=lambda _p: card)["new"] == 0
+        store.scan(wait=True)
+        ph.link_pending()
+    assert _files() == [path] and _jobs() == [path]
+    # it still counts as uploaded, not as fetched from the printer
+    assert pi.origin_for([path]) == {}
+    with store.connect() as con:
+        assert pi.printer_labels(con) == {}
+    # Bambu Studio sends something else under the same name later: fetched, the old print keeps its file
+    other = lib.parent / "other.gcode.3mf"
+    sample(other, [{"idx": 1, "sec": 99, "layers": 3, "fil": [(1, "#FFFFFFFF", 2.0)]}], printer="Bambu Lab P2S")
+    card.files["Mein_W_rfel.gcode.3mf"] = (other.read_bytes(), "Dec 28 21:00")
+    assert pi.sync_printer(P2S, connect=lambda _p: card)["updated"] == 1
+    store.scan(wait=True)
+    ph.link_pending()
+    assert _files() == ["From printer/P2S/Mein_W_rfel.gcode.3mf", path] and _jobs() == [path]
+
+
+def test_sent_import_stays_an_import(lib, sample, printer):
+    src = lib.parent / "src.gcode.3mf"
+    sample(src, [{"idx": 1, "sec": 60, "layers": 2, "fil": [(1, "#FFFFFFFF", 1.0)]}], printer="Bambu Lab P2S")
+    card = SdCard({"Vase.gcode.3mf": (src.read_bytes(), "Jan 18  2026")})
+    pi.sync_printer(P2S, connect=lambda _p: card)
+    store.scan(wait=True)
+    path = "From printer/P2S/Vase.gcode.3mf"
+    ph.record(P2S, "1", "completed", remote_name="Vase", plate=1)
+    with store.connect() as con:
+        fid = con.execute("SELECT id FROM files").fetchone()["id"]
+    assert ps.send(P2S, fid, 1, {1: 1}, connect=lambda _p: card) == "Vase.gcode.3mf"
+    ph.record(P2S, "2", "running", remote_name="Vase", plate=1)
+    result = pi.sync_printer(P2S, connect=lambda _p: card)  # new date on the card, same file
+    store.scan(wait=True)
+    assert result["new"] == result["updated"] == 0 and _files() == [path] and _jobs() == [path, path]
+    with store.connect() as con:
+        assert pi.printer_labels(con) == {path: "P2S"}
+
+
+def test_upload_in_progress_is_not_fetched(lib, sample, printer):
+    undo = pi.remember_sent(P2S, "Vase.gcode.3mf", 1000, "Vase.gcode.3mf")
+    card = SdCard({"Vase.gcode.3mf": (b"half", "Dec 28 20:00")})
+    assert pi.sync_printer(P2S, connect=lambda _p: card)["new"] == 0 and not (lib / "From printer").exists()
+    undo()
+    with store.connect() as con:
+        assert not con.execute("SELECT 1 FROM printer_files").fetchone()
+
+
+def test_failed_upload_leaves_no_trace(plate, printer):
+    class Broken(FakeFtp):
+        def storbinary(self, cmd, fh, blocksize=None):
+            raise OSError("connection lost")
+
+    with pytest.raises(ps.UserError, match="nicht auf den Drucker laden"):
+        ps.send(P2S, plate["id"], 1, {1: 1, 2: 0}, connect=lambda _p: Broken())
+    with store.connect() as con:
+        assert not con.execute("SELECT 1 FROM printer_files").fetchone()
+
+
+def test_different_files_never_share_a_name_on_the_printer(lib, sample, printer):
+    for i, name in enumerate(("A/Vase.gcode.3mf", "B/vase.gcode.3mf", "花瓶.gcode.3mf", "Чашка.gcode.3mf")):
+        (lib / name).parent.mkdir(exist_ok=True)
+        sample(lib / name, [{"idx": 1, "sec": 60 + i, "layers": 2, "fil": [(1, "#FFFFFFFF", 1.0)]}], printer="Bambu Lab P2S")
+    store.scan(wait=True)
+    with store.connect() as con:
+        ids = [r["id"] for r in con.execute("SELECT id FROM files ORDER BY path")]
+    card = SdCard()
+    names = [ps.send(P2S, fid, 1, {1: 1}, connect=lambda _p: card) for fid in ids]
+    assert len({n.lower() for n in names}) == 4 and names[0] == "Vase.gcode.3mf"
+    assert [ps.send(P2S, fid, 1, {1: 1}, connect=lambda _p: card) for fid in ids] == names  # the same again next time

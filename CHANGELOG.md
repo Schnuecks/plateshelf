@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.13.0
+
+- **Print again checks the printer model:** the page now shows which printer a plate was sliced for and preselects a matching one. If it was sliced for a different model, PlateShelf warns you and only starts the print after you confirm it. Models that Bambu Studio treats as interchangeable, such as the P1S and X1 Carbon, only get a hint.
+- **Print again suggests the right slots:** a filament could lose the AMS slot with exactly its colour to another filament of the plate, and the note “no slot with this colour found” appeared although there was one. The closest colours are now matched first.
+- **Print again no longer creates duplicates:** the next direct import fetched the file that PlateShelf had just sent as a new file, and the print was assigned to that copy. Two library files whose names only differ in special characters also no longer replace each other on the SD card. Database schema 13.
+- **Renaming and moving files keeps everything:** if a file or folder in the library was renamed or moved outside PlateShelf, its project started from scratch, without prints, notes, tags, status and photos. PlateShelf now recognises files by their content and carries all of it over. The same goes for assigning the last file of a project to another project by hand.
+- **Unsaved entries are safe:** Esc and the automatic refresh of open pages discarded notes and other fields that were not saved yet. Pages now stay as they are until the entries are saved. Esc also first closes an open menu, filter or the options of the 3D preview instead of leaving the page right away.
+- **Failed uploads say why:** if the server rejected all files, the upload page stopped working instead of showing the reason. The message now appears above the form, and you can try again right away.
+- **Removing a print mentions its timelapse:** the video is deleted for good along with the print; the question before now says so, also when removing several prints.
+- **Styles are easier to read:** in “Workbench” text no longer sits directly on the holes. “Finished” and “Failed” have clearly different colours in “Workbench”, “Blueprint” and “Pinboard”. In the dark “Pinboard”, empty checkboxes no longer look ticked. Several texts with too little contrast were corrected.
+- Updated dependencies: FastAPI 0.168.3, uvicorn 0.58.0, python-multipart 0.0.37, webauthn 3.1.0.
+
 ## 1.12.0
 
 - **Filter projects by colour:** the filter panel in the overview now includes a colour filter (showing only colour families present in the library) so you can quickly find projects sliced for a specific filament colour.

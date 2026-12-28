@@ -81,6 +81,15 @@ def server(tmp_path_factory):
         con.execute("INSERT INTO print_jobs (printer, printer_name, job_key, local_path, status, started, ended, note, "
                     "rating) VALUES ('S', 'P1S', 'b1', 'Zylinder.gcode.3mf', 'completed', ?, ?, 'Sauber gedruckt', 1)",
                     (time.time() - 3600, time.time()))
+        # … and the states that stand out: failed, cancelled and without a file
+        for key, path, status in (("b2", "Zylinder.gcode.3mf", "failed"), ("b3", "Zylinder.gcode.3mf", "cancelled"),
+                                  ("b4", None, "completed")):
+            con.execute("INSERT INTO print_jobs (printer, printer_name, job_key, local_path, remote_name, status, "
+                        "started, ended) VALUES ('S2', 'X1C', ?, ?, 'plate_1.gcode', ?, ?, ?)",
+                        (key, path, status, time.time() - 90000, time.time() - 88000))
+        con.execute("UPDATE projects SET status = 'gedruckt' WHERE name = 'Zylinder'")
+        con.execute("UPDATE projects SET status = 'fehlgeschlagen' WHERE name = 'Clips'")
+        jid = con.execute("SELECT id FROM print_jobs WHERE job_key = 'b4'").fetchone()[0]
     port = _free_port()
     srv = uvicorn.Server(uvicorn.Config(main.app, host="127.0.0.1", port=port, log_level="warning"))
     thread = threading.Thread(target=srv.run, daemon=True)
@@ -94,7 +103,7 @@ def server(tmp_path_factory):
         fid = con.execute("SELECT id FROM files WHERE path = 'Zylinder.gcode.3mf'").fetchone()[0]
         pid = con.execute("SELECT project_id FROM files WHERE id = ?", (fid,)).fetchone()[0]
         gcode_fid = con.execute("SELECT id FROM files WHERE path = 'Benchy_MK4S.gcode'").fetchone()[0]
-    yield {"url": f"http://127.0.0.1:{port}", "fid": fid, "pid": pid, "gcode_fid": gcode_fid}
+    yield {"url": f"http://127.0.0.1:{port}", "fid": fid, "pid": pid, "gcode_fid": gcode_fid, "jid": jid}
     srv.should_exit = True
     thread.join(timeout=10)
     for k, v in saved.items():
@@ -140,7 +149,7 @@ AXE = Path(__file__).parent / "vendor" / "axe.min.js"  # axe-core 4.13 (MPL-2.0)
 
 
 @pytest.mark.parametrize("path", ["/", "/p/{pid}", "/settings", "/history", "/statistics", "/trash", "/upload",
-                                  "/about", "/view/{fid}/1"])
+                                  "/about", "/view/{fid}/1", "/history/{jid}/assign"])
 @pytest.mark.parametrize("theme", ["light", "dark"])
 def test_accessibility(server, page, path, theme):
     """Accessibility per WCAG 2 A/AA with axe-core: no serious or critical violations."""
@@ -158,6 +167,65 @@ def test_accessibility_of_styles(server, page, path, theme, style):
     _check_accessibility(page, server["url"] + path.format(**server))
     assert page.locator("html").get_attribute("data-style") == style
     assert page.errors == []
+
+
+# Text whose nearest background is the page itself, with its contrast against the page color. axe-core skips
+# it in styles with a patterned page, because it cannot measure the contrast against an image.
+ON_THE_PAGE = r"""() => {
+    const rgba = (color) => {
+        const c = document.createElement('canvas').getContext('2d');
+        c.fillStyle = color; c.fillRect(0, 0, 1, 1);
+        return [...c.getImageData(0, 0, 1, 1).data];
+    };
+    const luminance = (c) => {
+        const [r, g, b] = c.slice(0, 3).map(v => v / 255).map(v => v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4);
+        return .2126 * r + .7152 * g + .0722 * b;
+    };
+    const page = luminance(rgba(getComputedStyle(document.documentElement).getPropertyValue('--bg').trim()));
+    const poor = {};
+    const texts = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    while (texts.nextNode()) {
+        const el = texts.currentNode.parentElement;
+        if (!texts.currentNode.data.trim() || el.closest('script, style, noscript, option, svg')) continue;
+        if (!el.checkVisibility({visibilityProperty: true, opacityProperty: true}) || el.offsetWidth < 2) continue;
+        let box = el;
+        while (box !== document.body) {
+            const s = getComputedStyle(box);
+            if (s.backgroundImage !== 'none' || rgba(s.backgroundColor)[3] > 140) break;
+            box = box.parentElement;
+        }
+        if (box !== document.body) continue;
+        const text = luminance(rgba(getComputedStyle(el).color));
+        const contrast = (Math.max(text, page) + .05) / (Math.min(text, page) + .05);
+        if (contrast < 4.5) poor[`${el.tagName}.${el.className} ${contrast.toFixed(1)}`] = texts.currentNode.data.trim().slice(0, 40);
+    }
+    return poor;
+}"""
+
+
+@pytest.mark.parametrize("theme", ["light", "dark"])
+@pytest.mark.parametrize("style", ["klassisch", "bonbon", "werkbank", "blaupause", "pinnwand"])
+def test_text_and_status_colors_of_styles(server, page, monkeypatch, theme, style):
+    """Text straight on the page is readable everywhere, "finished" and "failed" have clearly different colors."""
+    monkeypatch.setenv("PRINT_SEND", "true")
+    page.context.add_cookies([{"name": "design", "value": theme, "url": server["url"]},
+                              {"name": "stil", "value": style, "url": server["url"]}])
+    for path in ("/", "/?q=zzz", "/p/{pid}", "/settings", "/statistics", "/upload", "/about", "/trash",
+                 "/print/{fid}/1", "/history/{jid}/assign", "/history"):
+        assert page.goto(server["url"] + path.format(**server)).status == 200, path
+        assert page.evaluate(ON_THE_PAGE) == {}, path
+    done, failed = (page.locator(f".{name}").first.evaluate("e => getComputedStyle(e).color.match(/[\\d.]+/g).map(Number)")
+                    for name in ("job-completed", "job-failed"))
+    assert math.dist(done[:3], failed[:3]) > 100, (done, failed)
+
+
+@pytest.mark.parametrize("theme", ["light", "dark"])
+def test_form_fields_match_light_paper(server, page, theme):
+    """Style "Pinnwand": the paper stays light in the dark, so its form fields must not be drawn dark."""
+    page.context.add_cookies([{"name": "design", "value": theme, "url": server["url"]},
+                              {"name": "stil", "value": "pinnwand", "url": server["url"]}])
+    page.goto(server["url"] + "/history")
+    assert page.locator("[data-bulk-item]").first.evaluate("e => getComputedStyle(e).colorScheme") == "light"
 
 
 def test_accessibility_sign_in_pages(server, page, monkeypatch):
@@ -442,6 +510,101 @@ def test_returning_to_the_app_reloads_stale_pages(server, page):
     page.evaluate(restored)
     page.wait_for_timeout(500)
     assert page.evaluate("window.__old") is True
+
+
+@pytest.mark.parametrize("path", ["/", "/p/{pid}", "/settings", "/history", "/history?status=failed", "/statistics",
+                                  "/trash", "/upload", "/about", "/account", "/history/{jid}/assign", "/view/{fid}/1"])
+def test_nothing_is_unsaved_after_loading(server, page, path):
+    """Otherwise pages would no longer refresh by themselves and Esc would no longer go back."""
+    page.goto(server["url"] + path.format(**server))
+    page.wait_for_load_state("networkidle")
+    assert page.evaluate("unsaved()") is False
+
+
+def test_unsaved_entries_survive_esc_and_reloading(server, page):
+    """Typed but not saved: neither Esc nor an automatic reload may throw it away."""
+    url = f"{server['url']}/p/{server['pid']}"
+    page.goto(url)
+    page.evaluate("window.__old = true")
+    notes = page.locator("textarea[name=notes]")
+    notes.fill("Noch nicht gespeichert")
+    page.keyboard.press("Escape")                    # leaves the field
+    assert page.evaluate("document.activeElement.tagName") == "BODY"
+    page.keyboard.press("Escape")
+    page.evaluate("window.dispatchEvent(new PageTransitionEvent('pageshow', {persisted: true}))")
+    page.wait_for_timeout(500)
+    assert page.url == url and page.evaluate("window.__old") is True
+    assert notes.input_value() == "Noch nicht gespeichert"
+    notes.fill("")                                   # nothing to lose any more: Esc goes back as usual
+    page.keyboard.press("Escape")
+    page.keyboard.press("Escape")
+    page.wait_for_url(server["url"] + "/")
+
+
+def test_esc_closes_menus_before_going_back(server, page, browser):
+    """An open menu uses up the key, only the next Esc leaves the page."""
+    url = f"{server['url']}/p/{server['pid']}"
+    page.goto(url)
+    page.locator("[data-nav-menu] button").first.click()
+    assert page.locator("[data-nav-menu].is-open").count() == 1
+    page.keyboard.press("Escape")
+    page.wait_for_timeout(300)
+    assert page.locator("[data-nav-menu].is-open").count() == 0 and page.url == url
+    page.keyboard.press("Escape")
+    page.wait_for_url(server["url"] + "/")
+
+    # 3D preview on the phone: Esc closes the options, only the next one leaves the preview
+    context = browser.new_context(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True, locale="de-DE")
+    try:
+        phone = context.new_page()
+        view = f"{server['url']}/view/{server['fid']}/1"
+        phone.goto(view)
+        phone.wait_for_load_state("networkidle")
+        phone.locator("#options-toggle").click()
+        phone.wait_for_selector("#viewer-side.is-open")
+        phone.keyboard.press("Escape")
+        phone.wait_for_timeout(300)
+        assert phone.locator("#viewer-side.is-open").count() == 0 and phone.url == view
+        phone.keyboard.press("Escape")
+        phone.wait_for_url(lambda u: "/view/" not in u)
+    finally:
+        context.close()
+
+
+def test_failed_upload_shows_the_reason_and_can_be_repeated(server, page):
+    broken = {"name": "Kaputt.gcode.3mf", "mimeType": "application/octet-stream", "buffer": b"kein Zip"}
+    page.goto(server["url"] + "/upload")
+    page.evaluate("window.__old = true")
+    for name in ("Kaputt.gcode.3mf", "Auch kaputt.gcode.3mf"):
+        page.set_input_files("[data-file-input]", [{**broken, "name": name}])
+        page.locator("[data-submit]").click()
+        notice = page.locator(".upload > .notice li", has_text=name)
+        notice.wait_for()
+        assert page.locator(".upload > .notice").count() == 1
+        assert page.locator("[data-submit]").is_enabled() and not page.locator("[data-progress]").is_visible()
+        assert page.locator("[data-file-list] li").count() == 0
+    assert page.evaluate("window.__old") is True     # still the same page, its menus keep working
+    assert [e for e in page.errors if e.startswith("Fehler")] == []  # the browser itself logs the status 400
+
+
+def test_removing_several_prints_mentions_their_timelapses(server, page):
+    from app import store
+    with store.connect() as con:
+        con.execute("UPDATE print_jobs SET timelapse = 'job_1.mp4' WHERE job_key = 'b2'")
+    try:
+        page.goto(server["url"] + "/history?printer=X1C")
+        questions = []
+        page.on("dialog", lambda d: (questions.append(d.message), d.dismiss()))
+        remove = page.locator("[data-bulk] button[type=submit]")
+        page.locator("[data-bulk-item]:not([data-timelapse])").first.check()
+        remove.click()
+        page.locator("[data-bulk-item][data-timelapse]").check()
+        remove.click()
+        assert "Zeitraffer" not in questions[0]
+        assert "Zeitraffer" in questions[1]
+    finally:
+        with store.connect() as con:
+            con.execute("UPDATE print_jobs SET timelapse = NULL WHERE job_key = 'b2'")
 
 
 def test_mobile_layout(server, browser):

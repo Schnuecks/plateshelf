@@ -43,6 +43,7 @@
   --bed-dark-grain: #99A0A7;
   --viewer-bg: #E4DED3;
   --warn: #C8102E;
+  --done: #1A6E35;           /* the green of the stamp */
   font-size: 15px;
 }
 @media (prefers-color-scheme: dark) {
@@ -50,14 +51,14 @@
     --board: #2A2D30; --hole: rgb(0 0 0 / .7); --bg: #2A2D30; --surface: #1C1E20; --ink: #ECE8E0; --muted: #A8A296;
     --line: #0C0D0E; --rule: #34383C; --accent: #FF4D5E; --accent-ink: #0C0D0E;
     --steel: linear-gradient(180deg, #4A5056, #2E3337 55%, #3E4449); --plate-ink: #ECE8E0; --plate-muted: #B9B3A8; --bed: #121416; --bed-grain: #16181B; --bed-dark: #5D646B; --bed-dark-grain: #596067;
-    --viewer-bg: #1C1E20; --warn: #FF6B6B;
+    --viewer-bg: #1C1E20; --warn: #FF6B6B; --done: #4CC27A;
   }
 }
 :root[data-theme="dark"] {
   --board: #2A2D30; --hole: rgb(0 0 0 / .7); --bg: #2A2D30; --surface: #1C1E20; --ink: #ECE8E0; --muted: #A8A296;
   --line: #0C0D0E; --rule: #34383C; --accent: #FF4D5E; --accent-ink: #0C0D0E;
   --steel: linear-gradient(180deg, #4A5056, #2E3337 55%, #3E4449); --plate-ink: #ECE8E0; --plate-muted: #B9B3A8; --bed: #121416; --bed-grain: #16181B; --bed-dark: #5D646B; --bed-dark-grain: #596067;
-  --viewer-bg: #1C1E20; --warn: #FF6B6B;
+  --viewer-bg: #1C1E20; --warn: #FF6B6B; --done: #4CC27A;
 }
 
 /* Pegboard */
@@ -137,10 +138,10 @@ button.quiet { color: var(--ink); font-size: .85rem; }
 .card-meta { text-transform: uppercase; font-size: .74rem; letter-spacing: .06em; align-items: center; }
 /* Status as a rubber stamp */
 .status { font: 900 .95rem/1 var(--stencil); text-transform: uppercase; letter-spacing: .08em; padding: .2rem .45rem;
-  border: 3px double currentColor; border-radius: 3px; transform: rotate(-7deg); opacity: .85; }
-.status-gedruckt { color: #1E7A3C; } .status-geplant { color: #1F4FA3; } .status-fehlgeschlagen { color: var(--accent); }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) :is(.status-gedruckt) { color: #4CC27A; } :root:not([data-theme="light"]) .status-geplant { color: #7FA8FF; } }
-:root[data-theme="dark"] .status-gedruckt { color: #4CC27A; } :root[data-theme="dark"] .status-geplant { color: #7FA8FF; }
+  border: 3px double currentColor; border-radius: 3px; transform: rotate(-7deg); }
+.status-geplant { color: #1F4FA3; } .status-fehlgeschlagen { color: var(--accent); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .status-geplant { color: #7FA8FF; } }
+:root[data-theme="dark"] .status-geplant { color: #7FA8FF; }
 .bed-count { background: var(--safety); color: #1D1D1B; border-radius: 2px; font: 800 .8rem var(--font-cond); text-transform: uppercase; }
 .bed-live { background: var(--accent); color: #fff; border-radius: 2px; font-family: var(--font-cond); text-transform: uppercase; }
 
@@ -180,6 +181,23 @@ button.quiet { color: var(--ink); font-size: .85rem; }
   text-transform: uppercase; display: inline-block; background: var(--surface); border: 2px solid var(--line); padding: .3rem .8rem; }
 .stat-tiles dd { font: 800 2rem var(--font-cond); }
 .site-footer { background: var(--surface); border-top: 2px solid var(--line); max-width: none; }
+
+/* Text never sits straight on the holes: what has no box of its own gets a sheet, single lines a label */
+.history-page > .table-scroll, .settings-nav, .assign-facts, .empty, .about-head, .upload-form, .timelapse-actions {
+  background: var(--surface); border: 2px solid var(--line); border-radius: 4px; box-shadow: 0 10px 18px -8px rgb(0 0 0 / .45); }
+.settings-nav { padding: .4rem 0; grid-template-columns: minmax(0, 1fr); }
+.settings-nav a { padding-inline: .6rem .3rem; gap: .5rem; font-size: .82rem; }
+@media (max-width: 760px) { .settings-nav { padding: .4rem; } .settings-nav a { padding-inline: .6rem; } }
+.assign-facts, .upload-form, .timelapse-actions { padding: .9rem 1.1rem; }
+.about-head { padding: 1rem 1.2rem; }
+.empty { padding: .4rem 1.6rem 1rem; }
+.history-page > .hint, .trash-page > .hint, .account-page > .hint, .account-page > .warn, .upload > .hint, .more-projects .hint {
+  background: var(--surface); border-left: 6px solid var(--safety); border-radius: 2px; padding: .55rem .9rem; }
+.account-page > .warn { border-left-color: var(--warn); }
+.page-tabs { gap: .4rem; border-bottom: 2px solid var(--line); }
+.page-tabs a { background: var(--surface); border: 2px solid var(--line); border-radius: 4px 4px 0 0; padding: .4rem .9rem; margin-bottom: -2px; }
+.page-tabs a[aria-current="page"] { border-bottom: 3px solid var(--accent); font-weight: 600; }
+.range-seg { background: var(--surface); }
 
 /* Sign-in: a label hanging on the pegboard; 3D preview: compact switches in the side panel */
 .login-form { position: relative; overflow: visible; }

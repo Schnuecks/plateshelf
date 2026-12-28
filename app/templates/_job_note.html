@@ -23,3 +23,7 @@
 </details>
 {% endif %}
 {%- endmacro %}
+{# Question before removing a print: its timelapse is deleted for good along with it #}
+{% macro delete_question(j) -%}
+{{ _('Diesen Druck aus dem Verlauf entfernen? Er wird dann auch nicht mehr gezählt. Der Zeitraffer dazu wird endgültig gelöscht.') if j.timelapse else _('Diesen Druck aus dem Verlauf entfernen? Er wird dann auch nicht mehr gezählt.') }}
+{%- endmacro %}

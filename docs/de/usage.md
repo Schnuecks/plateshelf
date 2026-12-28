@@ -29,7 +29,9 @@ So entstehen Projekte:
 - **Nichtssagende Namen** wie `(Unsaved)` oder zufällige Kennungen werden durch den
   Titel aus der Datei ersetzt, sofern vorhanden.
 - Auf der Projektseite lässt sich jede Datei **von Hand einem anderen Projekt
-  zuordnen**. Diese Zuordnung bleibt auch nach einem erneuten Einlesen erhalten.
+  zuordnen**. Diese Zuordnung bleibt auch nach einem erneuten Einlesen erhalten. War es
+  die letzte Datei ihres bisherigen Projekts, ziehen dessen Notizen, Tags, Status und Fotos
+  mit um.
 
 Exportierst du Platten einzeln, enthält jede Datei zusätzlich die Vorschaubilder aller
 anderen Platten. Liegt eine Platte in einer anderen Datei des Projekts geslict vor, wird
@@ -45,6 +47,12 @@ mit ihrer neuesten Fassung.
 **Doppelte Dateien:** Liegt genau dieselbe Datei mehrfach in der Bibliothek, sagt das die
 Projektseite unter dem Dateinamen und verlinkt die anderen Kopien. Das hilft beim Aufräumen,
 etwa wenn derselbe Druck hochgeladen und zusätzlich vom Drucker geholt wurde.
+
+**Dateien umbenennen und verschieben:** Dateien und Ordner in der Bibliothek darfst du selbst
+umbenennen oder verschieben, etwa im Dateimanager oder auf dem NAS. PlateShelf erkennt sie beim
+nächsten Einlesen am unveränderten Inhalt: Drucke, Notizen, Tags, Status, Fotos und von Hand
+zugeordnete Dateien bleiben erhalten, und ein nach Ordner oder Datei benanntes Projekt bekommt
+den neuen Namen.
 
 ## Hochladen
 

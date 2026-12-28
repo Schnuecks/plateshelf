@@ -291,8 +291,8 @@ def printer_labels(con) -> dict[str, str]:
     """
     names = {p["id"]: p["name"] for p in load_printers()}
     labels: dict[str, str] = {}
-    for r in con.execute("SELECT printer, printer_name, local_path FROM printer_files "
-                         "WHERE local_path IS NOT NULL ORDER BY imported"):
+    for r in con.execute("SELECT printer, printer_name, local_path FROM printer_files WHERE local_path IS NOT NULL "
+                         "AND (sent = 0 OR local_path IN (SELECT local_path FROM printer_imports)) ORDER BY imported"):
         if name := names.get(r["printer"]) or r["printer_name"]:
             labels.setdefault(r["local_path"], name)
     return labels
@@ -929,16 +929,19 @@ def sync_printer(printer: dict, connect=None) -> dict:
         remote.sort(key=lambda f: parse_remote_date(f["date"]) or 0, reverse=True)
         with store.connect() as con:
             known = {r["remote_name"]: r for r in con.execute(
-                "SELECT remote_name, size, remote_date, local_path FROM printer_files WHERE printer = ?",
+                "SELECT remote_name, size, remote_date, local_path, imported, sent FROM printer_files WHERE printer = ?",
                 (printer["id"],))}
         for f in remote:
             prev = known.get(f["name"])
-            if prev and prev["size"] == f["size"] and same_date(prev["remote_date"], f["date"]):
-                if prev["remote_date"] != f["date"]:  # only the notation has changed
+            just_sent = prev and prev["remote_date"] == SENT
+            if just_sent and prev["size"] != f["size"] and time.time() - prev["imported"] < SENT_GRACE:
+                continue  # still being uploaded by print_send
+            if prev and prev["size"] == f["size"] and (just_sent or same_date(prev["remote_date"], f["date"])):
+                if prev["remote_date"] != f["date"]:  # only the notation has changed, or the date is known now
                     with store.connect() as con:
                         con.execute("UPDATE printer_files SET remote_date = ? WHERE printer = ? AND remote_name = ?",
                                     (f["date"], printer["id"], f["name"]))
-                if prev["local_path"]:
+                if prev["local_path"] and not prev["sent"]:
                     _keep_printer_date(store.LIBRARY_DIR / prev["local_path"], f["date"])
                 continue  # already fetched (or deliberately deleted): do nothing
             target_dir.mkdir(parents=True, exist_ok=True)
@@ -969,7 +972,7 @@ def sync_printer(printer: dict, connect=None) -> dict:
                        VALUES (?, ?, ?, ?, ?, ?, ?)
                        ON CONFLICT(printer, remote_name) DO UPDATE SET size = excluded.size,
                          remote_date = excluded.remote_date, local_path = excluded.local_path,
-                         printer_name = excluded.printer_name, imported = excluded.imported""",
+                         printer_name = excluded.printer_name, imported = excluded.imported, sent = 0""",
                     (printer["id"], f["name"], f["size"], f["date"], rel, printer["name"], time.time()),
                 )
                 if same:
@@ -991,6 +994,43 @@ def sync_printer(printer: dict, connect=None) -> dict:
     finally:
         source.close()
     return result
+
+
+SENT = ""          # remote_date of a file print_send has just uploaded: its date on the printer is not known yet
+SENT_GRACE = 3600  # an upload takes at most this long; until then a file of another size is not fetched
+
+
+def belongs_to_other(printer_id: str, remote_name: str, local_path: str) -> bool:
+    """Is this name on the printer already in use for another file of the library?"""
+    with store.connect() as con:
+        rows = con.execute("SELECT local_path FROM printer_files WHERE printer = ? AND remote_name = ? COLLATE NOCASE",
+                           (printer_id, remote_name)).fetchall()  # SD cards do not tell apart upper and lower case
+    return any(r["local_path"] != local_path for r in rows)
+
+
+def remember_sent(printer: dict, remote_name: str, size: int, local_path: str):
+    """Notes that a library file is uploaded to the printer, so the import does not fetch it back as
+    a new one. Returns a function that undoes this if the upload fails."""
+    key = (printer["id"], remote_name)
+    with store.connect() as con:
+        before = con.execute("SELECT * FROM printer_files WHERE printer = ? AND remote_name = ?", key).fetchone()
+        # sent marks files that did not come from a printer; an imported file sent back stays an import
+        con.execute(
+            """INSERT INTO printer_files (printer, remote_name, size, remote_date, local_path, printer_name, imported, sent)
+               VALUES (?, ?, ?, ?, ?, ?, ?, 1)
+               ON CONFLICT(printer, remote_name) DO UPDATE SET size = excluded.size,
+                 remote_date = excluded.remote_date, printer_name = excluded.printer_name, imported = excluded.imported,
+                 sent = CASE WHEN printer_files.local_path = excluded.local_path THEN printer_files.sent ELSE 1 END,
+                 local_path = excluded.local_path""",
+            (*key, size, SENT, local_path, printer["name"], time.time()))
+
+    def undo() -> None:
+        with store.connect() as con:
+            con.execute("DELETE FROM printer_files WHERE printer = ? AND remote_name = ?", key)
+            if before:
+                con.execute(f"INSERT INTO printer_files ({', '.join(before.keys())}) "
+                            f"VALUES ({', '.join('?' * len(before))})", tuple(before))
+    return undo
 
 
 def _digest(path: Path) -> str:
@@ -1114,7 +1154,8 @@ def origin_for(paths: list[str]) -> dict[str, dict]:
         found = {r["local_path"]: dict(r) for r in rows}
         # Imports from before the printer_imports table existed
         rows = con.execute(
-            f"SELECT local_path, printer_name, remote_date FROM printer_files WHERE local_path IN ({marks})", paths)
+            f"SELECT local_path, printer_name, remote_date FROM printer_files WHERE sent = 0 AND local_path IN ({marks})",
+            paths)
         for r in rows:
             found.setdefault(r["local_path"], dict(r))
         return found

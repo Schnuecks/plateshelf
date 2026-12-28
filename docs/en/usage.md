@@ -27,7 +27,8 @@ This is how projects are formed:
 - **Meaningless names** such as `(Unsaved)` or random IDs are replaced by the title
   stored in the file, if there is one.
 - On the project page, every file can be **assigned to another project by hand**. This
-  assignment survives a rescan.
+  assignment survives a rescan. If it was the last file of its old project, the notes, tags,
+  status and photos of that project move along.
 
 If you export plates individually, each file also contains the preview images of all
 other plates. If a plate is available sliced in another file of the project, its
@@ -43,6 +44,11 @@ with its latest slice.
 **Duplicate files:** if exactly the same file lies in the library more than once, the
 project page says so under the file name and links to the other copies. That helps when
 tidying up, for example after an upload and a direct import of the same print.
+
+**Renaming and moving files:** you can rename or move files and folders in the library
+yourself, for example in the file manager or on the NAS. PlateShelf recognises them on the
+next scan by their unchanged content: prints, notes, tags, status, photos and files assigned
+by hand stay with them, and a project named after the folder or file gets the new name.
 
 ## Uploading
 
