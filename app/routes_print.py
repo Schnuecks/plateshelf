@@ -28,12 +28,14 @@ def _form_data(fid: int, plate: int, printer_id: str | None):
     if info is None:
         raise HTTPException(404, _("Diese Platte ist nicht gesliced oder die Datei fehlt."))
     file_row, plate_row = info
-    printers = print_send.printers()
-    chosen = next((p for p in printers if p["id"] == printer_id), printers[0] if printers else None)
+    printers = [{**p, "model": print_send.model(p["id"])} for p in print_send.printers()]
+    chosen = (next((p for p in printers if p["id"] == printer_id), None)
+              or print_send.best_printer(printers, file_row["printer"]))
     state = print_send.status(chosen["id"]) if chosen else None
     loaded = print_send.trays(state)
     return {
         "file": file_row, "plate": plate_row, "printers": printers, "printer": chosen,
+        "model_match": print_send.model_match(chosen["id"], file_row["printer"]) if chosen else None,
         "connected": state is not None, "idle": print_send.is_idle(state),
         "gcode_state": (state or {}).get("gcode_state"), "trays": loaded,
         "running": _running(state),
@@ -60,7 +62,8 @@ def print_form(request: Request, fid: int, plate: int, printer: str | None = Non
 
 @router.post("/print/{fid}/{plate}")
 async def print_start(request: Request, fid: int, plate: int, printer: str = Form(...),
-                      bed_clear: str = Form(""), bed_leveling: str = Form(""), timelapse: str = Form("")):
+                      bed_clear: str = Form(""), bed_leveling: str = Form(""), timelapse: str = Form(""),
+                      other_model: str = Form("")):
     if not can_edit(request):
         raise HTTPException(403)
     if not print_send.enabled():
@@ -81,7 +84,8 @@ async def print_start(request: Request, fid: int, plate: int, printer: str = For
             except ValueError:
                 pass
         await run_in_threadpool(print_send.send, target, fid, plate, mapping,
-                                bed_leveling=bool(bed_leveling), timelapse=bool(timelapse))
+                                bed_leveling=bool(bed_leveling), timelapse=bool(timelapse),
+                                other_model=bool(other_model))
     except UserError as exc:
         data.update(error=exc.translated(), back=f"/p/{data['file']['project_id']}#platte-{fid}-{plate}")
         # 200, not 400: reverse proxies with their own error pages would hide the message

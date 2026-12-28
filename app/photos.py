@@ -15,6 +15,7 @@ for the overview.
 from __future__ import annotations
 
 import hashlib
+import logging
 import os
 import re
 import secrets
@@ -26,6 +27,8 @@ from PIL import Image, ImageOps, UnidentifiedImageError
 
 from . import store
 from .i18n import UserError
+
+log = logging.getLogger("plateshelf")
 
 PHOTO_DIR = ".photos"
 MAX_SIDE = 2400
@@ -98,6 +101,26 @@ def delete(group_key: str, name: str) -> None:
         folder.rmdir()  # only if empty
     except OSError:
         pass
+
+
+def move_all(old_key: str, new_key: str) -> int:
+    """Take the photos along when a project gets another group key or its files join another project.
+    Returns how many were moved."""
+    names = list_photos(old_key)
+    if not names or old_key == new_key:
+        return 0
+    source, target = folder_for(old_key), folder_for(new_key)
+    try:
+        target.mkdir(parents=True, exist_ok=True)
+        for name in names:
+            for part in (small_name(name), name):
+                if (source / part).is_file():
+                    os.replace(source / part, target / part)
+    except OSError as exc:  # library mounted read-only: they stay where they are
+        log.warning("Fotos ließen sich nicht mitnehmen: %s", exc)
+        return 0
+    shutil.rmtree(source, ignore_errors=True)
+    return len(names)
 
 
 def remove_all(group_key: str) -> None:

@@ -30,7 +30,11 @@ const setOptions = (open) => {
   optionsBtn.textContent = open ? optionsBtn.dataset.close : optionsBtn.dataset.open;
 };
 optionsBtn?.addEventListener("click", () => setOptions(!side.classList.contains("is-open")));
-document.addEventListener("keydown", (e) => { if (e.key === "Escape" && side.classList.contains("is-open")) setOptions(false); });
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "Escape" || !side.classList.contains("is-open")) return;
+  e.preventDefault();  // only close the sheet; app.js would go back otherwise
+  setOptions(false);
+}, true);
 
 // Line type colors, modelled on the slicer preview
 const FEATURE_COLORS = {

@@ -178,7 +178,8 @@ zurückgesetzt.
 
 Mehrere Drucke auf einmal: Auf der Verlaufsseite wählst du sie mit den Kästchen links aus,
 das Kästchen im Tabellenkopf wählt alle angezeigten Drucke. „Aus dem Verlauf entfernen“ in
-der Leiste unten entfernt die Auswahl nach einer Rückfrage. Mit den Filtern über der Tabelle
+der Leiste unten entfernt die Auswahl nach einer Rückfrage. Gehört zu einem Druck ein
+Zeitraffer, wird das Video dabei endgültig gelöscht; die Rückfrage weist darauf hin. Mit den Filtern über der Tabelle
 zeigst du nur die Drucke eines Druckers oder mit einem Status, etwa alle Drucke eines
 Testdruckers oder alle abgebrochenen. Die Seite zeigt zuerst die neuesten 100 Drucke,
 „Weitere Drucke anzeigen“ lädt die nächsten.
@@ -213,16 +214,21 @@ Drucker „mqtt message verify failed“, und PlateShelf zeigt an, dass er abgel
 Modus ist der Drucker nicht mit der Bambu-Cloud verbunden (kein Fernzugriff über Bambu Handy, keine
 Cloud- oder MakerWorld-Drucke).
 
-1. Drucker wählen (bei mehreren). PlateShelf zeigt, ob er verbunden und frei ist.
+1. Drucker wählen (bei mehreren). Vorausgewählt ist der, für den die Datei geslict wurde, und
+   PlateShelf zeigt, ob er verbunden und frei ist. Wurde die Datei für ein anderes Modell geslict,
+   warnt PlateShelf und startet erst, wenn du das bestätigst; bei Modellen, die Bambu Studio als
+   austauschbar behandelt, etwa P1S und X1 Carbon, ist das nicht nötig.
 2. Filamente prüfen: Für jedes Filament der Platte schlägt PlateShelf das AMS-Fach mit gleichem
-   Material und der ähnlichsten Farbe vor. Platten mit nur einem Filament können auch die externe
-   Spule nehmen.
+   Material und der ähnlichsten Farbe vor und weist darauf hin, wenn kein Fach eine ähnliche Farbe
+   hat. Platten mit nur einem Filament können auch die externe Spule nehmen.
 3. Optionen: Druckbett vorher vermessen (voreingestellt) und Zeitraffer aufnehmen.
 4. Bestätigen, dass das Druckbett leer ist und die richtige Druckplatte aufliegt, dann **Druck
    starten**.
 
 PlateShelf lädt die Datei über dieselbe Verbindung wie der Import auf die SD-Karte und startet die
-Platte per MQTT. Der Druck erscheint danach wie jeder andere im Druckverlauf.
+Platte per MQTT. Der Druck erscheint danach wie jeder andere im Druckverlauf, und der Direktimport
+holt die Datei nicht noch einmal. Liegt auf der SD-Karte schon eine andere Datei der Bibliothek unter
+demselben Namen, bekommt die Datei dort eine Nummer angehängt und ersetzt die andere nicht.
 
 - Geht nur, wenn der Drucker frei ist, und nur für Admins und Benutzer (nicht „Nur lesen“).
 - Der Druckverlauf (MQTT-Verbindung) muss eingeschaltet sein.

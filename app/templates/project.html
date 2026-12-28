@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_job_note.html" import job_note with context %}
+{% from "_job_note.html" import job_note, delete_question with context %}
 {% from "_job_filament.html" import job_filament %}
 {% block title %}{{ p.name }} – {{ APP_NAME }}{% endblock %}
 {% block back %}<a class="nav-back" href="/" data-back>{{ _('Alle Projekte') }}</a>{% endblock %}
@@ -9,6 +9,9 @@
   {% include "_trash_flash.html" %}
   {% if request.query_params.get('restored') %}
   <p class="flash" role="status">{{ _('Aus dem Papierkorb wiederhergestellt, mit Notizen und Tags.') if p.notes or p.tags else _('Aus dem Papierkorb wiederhergestellt.') }}</p>
+  {% endif %}
+  {% if request.query_params.get('absorbed') %}
+  <p class="flash" role="status">{{ _('Das bisherige Projekt hatte keine weiteren Dateien. Notizen, Tags, Status und Fotos sind hierher übernommen.') }}</p>
   {% endif %}
   {% if request.query_params.get('print_started') %}
   <p class="flash" role="status">{{ _('Druck gestartet. Den Fortschritt siehst du im Druckverlauf.') }}</p>
@@ -218,7 +221,7 @@
                 {% if j.timelapse %}<a class="job-timelapse" href="/history/{{ j.id }}/timelapse?next={{ ('/p/' ~ p.id)|urlencode }}"><svg viewBox="0 0 24 24" aria-hidden="true"><polygon points="6 4 20 12 6 20 6 4"/></svg>{{ _('Zeitraffer') }}</a>{% endif %}
                 {% if can_edit(request) %}<a class="job-assign" href="/history/{{ j.id }}/assign?next={{ ('/p/' ~ p.id)|urlencode }}">{{ _('Zuordnen') }}</a>
                 <form method="post" action="/history/{{ j.id }}/delete" class="job-delete"
-                      data-confirm="{{ _('Diesen Druck aus dem Verlauf entfernen? Er wird dann auch nicht mehr gezählt.') }}">
+                      data-confirm="{{ delete_question(j) }}">
                   <input type="hidden" name="next" value="{{ current_url(request) }}">
                   <button type="submit" class="icon-quiet" title="{{ _('Aus dem Verlauf entfernen') }}" aria-label="{{ _('Aus dem Verlauf entfernen') }}">×</button>
                 </form>{% endif %}

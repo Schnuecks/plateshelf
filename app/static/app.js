@@ -16,6 +16,27 @@ document.querySelectorAll("[data-css]").forEach((el) => {
   }
 });
 
+// Entries that would be lost if the page were left or reloaded: form fields that differ from what the
+// server sent. Filters and switches that save right away do not count.
+const unsaved = () => [...document.querySelectorAll("form:not([data-autofilter], [data-pref-select]) [name]")].some((el) => {
+  if (el.disabled || el.matches("[data-autosubmit], [data-bulk-item], button, [type=hidden], [type=submit]")) return false;
+  if (el.type === "checkbox" || el.type === "radio") return el.checked !== el.defaultChecked;
+  if (el.type === "file") return el.files.length > 0;
+  if (el.tagName === "SELECT") {
+    const preset = [...el.options].findIndex((o) => o.defaultSelected);
+    return el.selectedIndex !== Math.max(preset, 0);
+  }
+  return el.value !== el.defaultValue;
+});
+// Something is being edited or selected: do not reload the page by itself
+const editing = () => /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || "") ||
+  !!document.querySelector("[data-bulk-item]:checked, dialog[open], details[open] textarea") || unsaved();
+
+// Menus and panels that Esc closes. An open one uses up the key, so the page is not left as well
+// (see the handler for "back" below).
+const escapable = [];
+const closeOnEscape = (isOpen, close) => escapable.push({ isOpen, close });
+
 // Toggle angled view / top view
 document.querySelectorAll("[data-thumbs]").forEach((fig) => {
   const img = fig.querySelector("img");
@@ -47,7 +68,7 @@ document.querySelectorAll("[data-nav-menu]").forEach((menu) => {
   const set = (open) => { menu.classList.toggle("is-open", open); button.setAttribute("aria-expanded", String(open)); };
   button.addEventListener("click", () => set(!menu.classList.contains("is-open")));
   document.addEventListener("click", (e) => { if (!menu.contains(e.target)) set(false); });
-  document.addEventListener("keydown", (e) => { if (e.key === "Escape") set(false); });
+  closeOnEscape(() => menu.classList.contains("is-open"), () => { set(false); button.focus(); });
 });
 
 // Header on phones: expand/collapse the menu; remember the header height for the 3D preview
@@ -58,7 +79,7 @@ document.querySelectorAll("[data-menu-toggle]").forEach((button) => {
     button.setAttribute("aria-expanded", String(open));
   };
   button.addEventListener("click", () => set(!bar.classList.contains("menu-open")));
-  document.addEventListener("keydown", (e) => { if (e.key === "Escape") set(false); });
+  closeOnEscape(() => bar.classList.contains("menu-open"), () => { set(false); button.focus(); });
   // A tap next to the panel (on the dimmed page) closes it
   const nav = bar.querySelector(".tb-right");
   document.addEventListener("click", (e) => {
@@ -112,11 +133,9 @@ const tabTitle = (items) => {
 // the old page when you come back. After a longer pause the page reloads (unless something is
 // being edited), otherwise the live values are fetched right away ("plateshelf:resume").
 (() => {
-  const EDIT_PAGES = /^\/(settings|upload|account|login|setup|logout)/;
+  const EDIT_PAGES = /^\/(settings|upload|account|login|setup|logout|print\/|history\/\d+\/assign)/;
   let hiddenAt = document.hidden ? Date.now() : 0;
-  const busy = () => EDIT_PAGES.test(location.pathname) ||
-    /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || "") ||
-    document.querySelector("[data-bulk-item]:checked, dialog[open], details[open] textarea");
+  const busy = () => EDIT_PAGES.test(location.pathname) || editing();
   const resume = (away) => {
     if (away > 60000 && !busy()) { location.reload(); return; }
     document.dispatchEvent(new Event("plateshelf:resume"));
@@ -186,9 +205,7 @@ const updateLiveBadges = (items) => {
     badge.textContent = [badge.dataset.label, jobs.length > 1 ? `${jobs.length}×` : "", pcts.join(" / ")]
       .filter(Boolean).join(" ");
   });
-  const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || "") ||
-    document.querySelector("details[open] textarea, dialog[open]");
-  if (ended && !typing) location.reload();
+  if (ended && !editing()) location.reload();
 };
 
 liveWraps.forEach((wrap) => {
@@ -197,7 +214,7 @@ liveWraps.forEach((wrap) => {
   const setOpen = (open) => { list.hidden = !open; more.setAttribute("aria-expanded", String(open)); };
   more.addEventListener("click", () => setOpen(list.hidden));
   document.addEventListener("click", (e) => { if (!wrap.contains(e.target)) setOpen(false); });
-  document.addEventListener("keydown", (e) => { if (e.key === "Escape") setOpen(false); });
+  closeOnEscape(() => !wrap.hidden && !list.hidden, () => { setOpen(false); more.focus(); });
 });
 
 if (liveWraps.length || liveBadges.length) {
@@ -235,8 +252,6 @@ document.querySelectorAll("[data-library-version]").forEach((marker) => {
   // After „Von Druckern holen“ reload even if nothing new arrived: otherwise button and notice keep
   // showing „wird abgefragt“
   let watchSync = fastUntil > 0;
-  const busy = () => document.querySelector("[data-bulk-item]:checked") ||
-    /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || "");
   banner?.querySelector("[data-library-reload]")?.addEventListener("click", (e) => {
     e.preventDefault();
     location.replace(fresh());
@@ -249,7 +264,7 @@ document.querySelectorAll("[data-library-version]").forEach((marker) => {
           const data = await r.json();
           if (data.sync_running) fastUntil = Math.max(fastUntil, Date.now() + 30000);
           const synced = watchSync && !data.sync_running && String(data.last_sync ?? "") !== marker.dataset.lastSync;
-          if ((data.version !== version || synced) && !busy()) { location.replace(fresh()); return; }
+          if ((data.version !== version || synced) && !editing()) { location.replace(fresh()); return; }
           if (synced) watchSync = false;
           if (data.version !== version) {
             version = data.version;
@@ -294,8 +309,7 @@ document.querySelectorAll("[data-printer-live]").forEach((list) => {
               text.hidden = false;
             }
           });
-          const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || "") ||
-            list.querySelector("details[open]");
+          const typing = editing() || list.querySelector("details[open]");
           const last = String(data.last_sync ?? "");
           if (!data.sync_running && last !== seen) {
             if (changed && !typing) { location.replace(location.pathname + "#printers"); return; }
@@ -319,8 +333,7 @@ document.querySelectorAll("[data-sync-watch]").forEach((note) => {
       const r = await fetch("/api/library", { headers: { Accept: "application/json" } });
       if (r.ok) {
         const data = await r.json();
-        const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || "");
-        if (!data.sync_running && String(data.last_sync ?? "") !== note.dataset.lastSync && !typing) {
+        if (!data.sync_running && String(data.last_sync ?? "") !== note.dataset.lastSync && !editing()) {
           location.replace(location.pathname + "#printers");
           return;
         }
@@ -384,17 +397,30 @@ document.querySelectorAll("[data-upload]").forEach((form) => {
       bar.value = pct;
       status.textContent = pct < 100 ? t("{pct} % übertragen", { pct }) : t("Wird eingelesen …");
     });
+    const failed = () => {
+      status.textContent = t("Übertragung fehlgeschlagen. Bitte erneut versuchen.");
+      bar.hidden = true;
+      submit.disabled = false;
+    };
     xhr.addEventListener("load", () => {
       if (xhr.responseURL && !xhr.responseURL.endsWith("/upload")) {
         window.location.href = xhr.responseURL;
-      } else {
-        document.open(); document.write(xhr.responseText); document.close();
+        return;
       }
-    });
-    xhr.addEventListener("error", () => {
-      status.textContent = t("Übertragung fehlgeschlagen. Bitte erneut versuchen.");
+      // The upload page again: take over only its message, then further files can follow
+      const answer = new DOMParser().parseFromString(xhr.responseText, "text/html").querySelector(".upload > .notice");
+      if (!answer) { failed(); return; }  // e.g. an error page of a reverse proxy
+      form.parentElement.querySelector(".notice")?.remove();
+      form.before(answer);
+      input.value = "";
+      showFiles();
+      status.textContent = "";
+      bar.hidden = true;
+      bar.value = 0;
       submit.disabled = false;
+      answer.scrollIntoView({ block: "nearest" });
     });
+    xhr.addEventListener("error", failed);
     submit.disabled = true;
     bar.hidden = false;
     xhr.send(new FormData(form));
@@ -407,7 +433,7 @@ document.querySelectorAll("[data-filter-toggle]").forEach((button) => {
   const set = (open) => { form.classList.toggle("filters-open", open); button.setAttribute("aria-expanded", String(open)); };
   button.addEventListener("click", () => set(!form.classList.contains("filters-open")));
   document.addEventListener("click", (e) => { if (!form.contains(e.target)) set(false); });
-  document.addEventListener("keydown", (e) => { if (e.key === "Escape") set(false); });
+  closeOnEscape(() => form.classList.contains("filters-open"), () => { set(false); button.focus(); });
 });
 
 document.querySelectorAll("[data-autofilter]").forEach((form) => {
@@ -484,7 +510,9 @@ if (bulk) {
   });
   bulk.addEventListener("submit", (e) => {
     const b = e.submitter;
-    const question = b && (b.dataset.confirm || (b.value === "trash" && bulk.dataset.trashConfirm));
+    const timelapse = items.some((i) => i.checked && "timelapse" in i.dataset);  // deleted along with the print
+    const question = b && ((timelapse && b.dataset.confirmTimelapse) || b.dataset.confirm
+      || (b.value === "trash" && bulk.dataset.trashConfirm));
     if (question && !window.confirm(question.replace("{n}", selected()))) e.preventDefault();
   });
   update();  // the browser restores checkmarks when going back
@@ -512,10 +540,12 @@ document.querySelectorAll("[data-back]").forEach((link) => {
 });
 document.addEventListener("keydown", (e) => {
   if (e.key !== "Escape" || e.defaultPrevented || document.fullscreenElement) return;
+  const open = escapable.filter((menu) => menu.isOpen());
+  if (open.length) { e.preventDefault(); open.forEach((menu) => menu.close()); return; }
   const el = document.activeElement;
   if (el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName))) { el.blur(); return; }
   const back = document.querySelector("[data-back]");
-  if (back) back.click();
+  if (back && !unsaved()) back.click();
 });
 
 // Plate strip: show one plate, switch by click, URL (#platte-…) or arrow keys

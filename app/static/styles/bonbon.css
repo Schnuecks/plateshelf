@@ -37,7 +37,7 @@
   --bed-dark: #B9A9E6;
   --bed-dark-grain: #B3A2E2;
   --viewer-bg: #FFF3E6;
-  --warn: #D9341E;
+  --warn: #C62C18;
   --bw: 2.5px;
 }
 @media (prefers-color-scheme: dark) {

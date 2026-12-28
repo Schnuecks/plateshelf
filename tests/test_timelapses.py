@@ -169,6 +169,9 @@ def test_timelapse_routes_settings_and_viewer_permissions(lib, monkeypatch):
         hist = client.get("/history").text
         assert f"/history/{mp4_id}/timelapse" in hist
         assert f"/history/{avi_id}/timelapse" in hist
+        # Removing a print deletes its video for good: the question before says so, for single and several prints
+        assert hist.count("Der Zeitraffer dazu wird endgültig gelöscht.") == 2
+        assert hist.count("data-bulk-item data-timelapse") == 2 and "data-confirm-timelapse=" in hist
 
         # MP4 page uses native <video>, AVI page loads MJPEG canvas player
         mp4_page = client.get(f"/history/{mp4_id}/timelapse").text
@@ -202,4 +205,6 @@ def test_timelapse_routes_settings_and_viewer_permissions(lib, monkeypatch):
         assert d.status_code == 303 and "timelapse_deleted=1" in d.headers["location"]
         assert tl.path_of(f"job_{mp4_id}.mp4") is None
         assert ph.get(mp4_id)["timelapse"] is None
+        hist = client.get("/history").text
+        assert hist.count("Der Zeitraffer dazu wird endgültig gelöscht.") == hist.count("data-bulk-item data-timelapse") == 1
         assert client.get(f"/history/{mp4_id}/timelapse").status_code == 404

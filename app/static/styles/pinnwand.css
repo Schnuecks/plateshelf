@@ -36,18 +36,19 @@
   --bed-dark-grain: #A3998D;
   --viewer-bg: #EDE7DC;
   --warn: #B4341F;
+  --done: #2A6B2E;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     --board: #2C2F34; --speck: rgb(255 255 255 / .05); --bg: #2C2F34; --board-ink: #ECE6DA; --frame: #17191C;
     --viewer-bg: #1F2226; --surface: #F4F1EA; --ink: #2B2620; --muted: #6D6458; --line: #E0D9CC; --accent: #B23A22;
-    --accent-ink: #FFFFFF; --bed: #2E3135; --bed-grain: #33373B; --bed-dark: #6E675F; --bed-dark-grain: #6A635B; --warn: #B4341F;
+    --accent-ink: #FFFFFF; --bed: #2E3135; --bed-grain: #33373B; --bed-dark: #6E675F; --bed-dark-grain: #6A635B; --warn: #B4341F; --done: #2A6B2E;
   }
 }
 :root[data-theme="dark"] {
 --board: #2C2F34; --speck: rgb(255 255 255 / .05); --bg: #2C2F34; --board-ink: #ECE6DA; --frame: #17191C;
   --viewer-bg: #1F2226; --surface: #F4F1EA; --ink: #2B2620; --muted: #6D6458; --line: #E0D9CC; --accent: #B23A22;
-  --accent-ink: #FFFFFF; --bed: #2E3135; --bed-grain: #33373B; --bed-dark: #6E675F; --bed-dark-grain: #6A635B; --warn: #B4341F;
+  --accent-ink: #FFFFFF; --bed: #2E3135; --bed-grain: #33373B; --bed-dark: #6E675F; --bed-dark-grain: #6A635B; --warn: #B4341F; --done: #2A6B2E;
 }
 
 /* Cork */
@@ -72,6 +73,8 @@ a { color: var(--accent); }
 
 input, select, textarea { background: #FFFFFF; border: 1px solid #D8D0C2; color: var(--paper-ink); border-radius: 2px; }
 input[type=search] { background: #FFFDF6; font: 700 1.25rem var(--hand); padding-block: .2rem; }
+/* They always sit on light paper, also on the dark board: an empty checkbox drawn for a dark page looks ticked */
+input, select, textarea, progress, .table-scroll, .viewer-panel { color-scheme: light; }
 input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
 button, .button { background: var(--accent); color: #fff; border-radius: 2px; font: 700 1.35rem/1 var(--hand); padding: .4rem 1rem .45rem;
   box-shadow: 0 3px 6px rgb(0 0 0 / .25); transform: rotate(-1deg); }
@@ -150,15 +153,19 @@ main { padding-top: 2rem; }
 .headline-stats dd { font: 700 2.3rem/1 var(--hand); }
 /* Paper sheets pinned to the board */
 .file, .edit, .project-strip, .designer, .photos-own, .job-list, .usage, .settings-section, .stat-tiles > div, .chart-card,
-.notice, .trash-item, .about-page section, .login-form, .bulk-bar, .flash, .viewer-panel {
+.notice, .trash-item, .about-page section, .login-form, .bulk-bar, .flash, .viewer-panel, .assign-facts {
   background: var(--surface); color: var(--paper-ink); border: 0; border-radius: 1px;
   box-shadow: 0 16px 22px -14px rgb(0 0 0 / .55), 0 1px 2px rgb(0 0 0 / .2); }
-:is(.file, .edit, .project-strip, .designer, .photos-own, .job-list, .settings-section, .chart-card) :is(.hint, .file-sub, .strip-sub, dt, .muted) { color: var(--muted); }
+:is(.file, .edit, .project-strip, .designer, .photos-own, .job-list, .settings-section, .chart-card, .assign-facts) :is(.hint, .file-sub, .strip-sub, dt, .muted) { color: var(--muted); }
 /* Only what hangs directly on the board gets the board's text colour, everything else is on paper */
 .origin, .history-page > h1, .history-page > .hint, .settings-page > h1, .trash-head, .trash-page > .hint, .account-page > h1,
 .account-page > .hint, .about-head, .upload > h1, .empty, .more-projects, .page-tabs a, .tags + p, .viewer-title, .site-footer,
 main > .flash ~ p:not([class]) { color: var(--board-ink); }
-.more-projects .hint { color: var(--board-ink); }
+.more-projects .hint, .about-head .tagline, .empty a { color: var(--board-ink); }
+.assign-facts { padding: .9rem 1.2rem; }
+/* A warning straight on the board is a sticky note, its red would disappear in the cork */
+.account-page > .warn { background: var(--note-1); color: #2B2620; padding: .7rem 1rem; box-shadow: 0 10px 14px -8px rgb(0 0 0 / .45); }
+.account-page > .warn a { color: inherit; }
 /* Pages without a sheet of paper: text on the board, the sheets inside switch back to paper ink */
 .history-page, .upload, .trash-page, .account-page, .about-page, .settings-nav a, .page-tabs a,
 .page-tabs a[aria-current="page"], .upload .hint, .empty h2 { color: var(--board-ink); }

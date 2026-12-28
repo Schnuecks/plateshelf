@@ -141,6 +141,7 @@ CREATE TABLE IF NOT EXISTS printer_files (
     local_path TEXT,
     printer_name TEXT,
     imported REAL NOT NULL,
+    sent INTEGER NOT NULL DEFAULT 0,    -- uploaded by PlateShelf ("Print again"), not fetched from the printer
     PRIMARY KEY (printer, remote_name)
 );
 -- Anmeldung, siehe auth.py
@@ -267,7 +268,7 @@ def _ensure_autoincrement(con: sqlite3.Connection, table: str) -> None:
     log.info("Tabelle %s auf fortlaufende IDs umgestellt", table)
 
 
-SCHEMA_VERSION = 12  # 1 = state of 0.7.9; later changes as steps in MIGRATIONS
+SCHEMA_VERSION = 13  # 1 = state of 0.7.9; later changes as steps in MIGRATIONS
 
 
 def _add_column(table: str, column: str, decl: str):
@@ -291,6 +292,7 @@ MIGRATIONS: dict = {
         "INSERT OR IGNORE INTO settings (key, value) VALUES ('waehrung', ?)", (DEFAULT_CURRENCY,),
     ),  # keep € on existing databases when first-run currency detection is enabled
     12: _add_column("print_jobs", "timelapse", "TEXT"),  # fetched timelapse video per print
+    13: _add_column("printer_files", "sent", "INTEGER NOT NULL DEFAULT 0"),  # 1.13.0: files sent by "Print again"
 }
 
 
@@ -412,6 +414,144 @@ def _project_for(con: sqlite3.Connection, key: str, name: str) -> int:
         (key, name, now, now),
     )
     return cur.lastrowid
+
+
+def visible_files(con: sqlite3.Connection, project_id: int) -> int:
+    return con.execute("SELECT COUNT(*) FROM files WHERE project_id = ? AND missing = 0", (project_id,)).fetchone()[0]
+
+
+def absorb_project(con: sqlite3.Connection, source_id: int, target_id: int) -> bool:
+    """Carries notes, tags, source, status and photos of a project whose last file moved away over to
+    the project the file is in now. Returns whether there was anything to carry over.
+
+    If files of the source are only missing (e.g. on a share that is offline), it keeps its own data too."""
+    from . import photos
+    source = con.execute("SELECT * FROM projects WHERE id = ?", (source_id,)).fetchone()
+    target = con.execute("SELECT * FROM projects WHERE id = ?", (target_id,)).fetchone()
+    if not source or not target or source_id == target_id:
+        return False
+    notes = [target["notes"].strip()]
+    if source["notes"].strip() and source["notes"].strip() not in target["notes"]:
+        notes.append(source["notes"].strip())
+    if source["source_url"] and target["source_url"] and source["source_url"] != target["source_url"]:
+        notes.append(source["source_url"])  # there is room for one source only
+    values = {
+        "notes": "\n\n".join(n for n in notes if n) if len(notes) > 1 else target["notes"],
+        "tags": ", ".join(dict.fromkeys(t.strip() for t in f"{target['tags']},{source['tags']}".split(",") if t.strip())),
+        "source_url": target["source_url"] or source["source_url"],
+        "status": target["status"] or source["status"],
+        "cover_photo": target["cover_photo"],
+    }
+    photo_count = 0
+    if not con.execute("SELECT 1 FROM files WHERE project_id = ?", (source_id,)).fetchone():
+        photo_count = photos.move_all(source["group_key"], target["group_key"])
+        if photo_count:
+            values["cover_photo"] = target["cover_photo"] or source["cover_photo"]
+        con.execute("DELETE FROM projects WHERE id = ?", (source_id,))
+    con.execute(f"UPDATE projects SET {', '.join(f'{k} = ?' for k in values)}, updated = ? WHERE id = ?",
+                (*values.values(), time.time(), target_id))
+    return bool(photo_count or source["notes"].strip() or source["tags"] or source["source_url"] or source["status"])
+
+
+# --- Files renamed or moved outside PlateShelf --------------------------------
+
+TWIN_AGE = 86400  # a copy of a file that vanished counts as the moved file if it appeared this recently
+
+
+def _find_moved(con: sqlite3.Connection, gone: list, fresh: list[tuple]) -> list[tuple]:
+    """Pairs (row of the vanished file, new path, stat) with exactly the same content."""
+    by_content: dict[tuple, list] = {}
+    for row in gone:
+        if row["sha256"]:
+            by_content.setdefault((row["size"], row["sha256"]), []).append(row)
+    sizes = {size for size, _digest in by_content}
+    moved = []
+    for abs_path, rel_s, st in fresh:
+        if st.st_size not in sizes:
+            continue
+        try:
+            rel_s.encode()  # a name that is not valid UTF-8 cannot be stored, see scan
+            with open(abs_path, "rb") as fh:
+                digest = hashlib.file_digest(fh, "sha256").hexdigest()
+        except (OSError, UnicodeEncodeError):
+            continue
+        rows = by_content.get((st.st_size, digest))
+        if not rows:
+            continue
+        # Several with this content: rather the one with the same name, and one that has just vanished
+        name = rel_s.rsplit("/", 1)[-1]
+        row = max(rows, key=lambda r: (r["path"].rsplit("/", 1)[-1] == name, not r["missing"], r["id"]))
+        rows.remove(row)
+        moved.append((row, rel_s, st))
+    # Moving to another drive or share copies first and deletes later: a scan in between has already
+    # read the copy as a new file
+    from .trash import forget_file
+    for rows in by_content.values():
+        for row in rows:
+            twin = None if row["missing"] else con.execute(
+                """SELECT * FROM files WHERE sha256 = ? AND id > ? AND missing = 0 AND pinned = 0 AND added > ?
+                   AND path NOT IN (SELECT local_path FROM print_jobs WHERE local_path IS NOT NULL) ORDER BY id""",
+                (row["sha256"], row["id"], time.time() - TWIN_AGE)).fetchone()
+            if twin:
+                try:
+                    st = (LIBRARY_DIR / twin["path"]).stat()
+                except OSError:
+                    continue
+                forget_file(con, twin["id"])
+                moved.append((row, twin["path"], st))
+    return moved
+
+
+def _drop_blank_project(con: sqlite3.Connection, group_key: str | None = None) -> None:
+    """Clean up projects that never had data of their own and have no files left (all, or just this one)."""
+    con.execute(f"""DELETE FROM projects WHERE id NOT IN (SELECT project_id FROM files WHERE project_id IS NOT NULL)
+                    AND notes = '' AND tags = '' AND source_url = '' AND status = '' AND cover_photo IS NULL
+                    {'AND group_key = ?' if group_key else ''}""", (group_key,) if group_key else ())
+
+
+def _follow_moved(con: sqlite3.Connection, moved: list[tuple]) -> None:
+    """Moved files keep their entry with prints, previews and manual assignment. If a whole project moved
+    (folder or file renamed), it keeps its notes, tags, status and photos; if its files went into
+    another project, that one takes them over."""
+    from . import photos, print_history
+    by_project: dict[int, list[tuple]] = {}
+    for row, rel_s, st in moved:
+        print_history.follow_file(con, row["path"], rel_s)
+        con.execute("UPDATE files SET path = ?, mtime = ?, missing = 0 WHERE id = ?", (rel_s, st.st_mtime, row["id"]))
+        log.info("%s ist jetzt %s", row["path"], rel_s)
+        if row["project_id"] is not None:
+            by_project.setdefault(row["project_id"], []).append((row, rel_s))
+    for pid, files in by_project.items():
+        project = con.execute("SELECT * FROM projects WHERE id = ?", (pid,)).fetchone()
+        groups: dict[tuple, list[tuple]] = {}  # new automatic project -> files; assigned by hand: stay in theirs
+        for row, rel_s in files:
+            if not row["pinned"]:
+                groups.setdefault(group_key_for(Path(rel_s)), []).append((row, rel_s))
+        if not project or not groups:
+            continue
+        ids = [row["id"] for row, _rel in files]
+        left = con.execute(f"SELECT COUNT(*) FROM files WHERE project_id = ? AND missing = 0 "
+                           f"AND id NOT IN ({','.join('?' * len(ids))})", (pid, *ids)).fetchone()[0]
+        ordered = sorted(groups.items(), key=lambda g: -len(g[1]))
+        if not left and project["group_key"] not in [key for key, _name in groups]:
+            # The whole project moved: it lives on where most of its files are now
+            (key, name), members = ordered.pop(0)
+            _drop_blank_project(con, key)
+            other = con.execute("SELECT id FROM projects WHERE group_key = ?", (key,)).fetchone()
+            if other:
+                con.execute("UPDATE files SET project_id = ? WHERE project_id = ? AND missing = 0", (other["id"], pid))
+                absorb_project(con, pid, other["id"])
+            else:
+                automatic = group_key_for(Path(members[0][0]["path"]))[1]
+                photos.move_all(project["group_key"], key)
+                con.execute("UPDATE projects SET group_key = ?, name = ?, updated = ? WHERE id = ?",
+                            (key, name if project["name"] == automatic else project["name"], time.time(), pid))
+        for (key, name), members in ordered:
+            if key == project["group_key"]:
+                continue
+            target = _project_for(con, key, name)
+            con.executemany("UPDATE files SET project_id = ? WHERE id = ?", [(target, row["id"]) for row, _rel in members])
+            con.execute("UPDATE projects SET updated = ? WHERE id = ?", (time.time(), target))
 
 
 # --- Import of a single file ------------------------------------------------
@@ -562,27 +702,45 @@ def scan(force: bool = False, wait: bool = False) -> dict:
     if not _scan_lock.acquire(blocking=wait):
         return last_scan
     last_scan["running"] = True
-    added = updated = returned = errors = skipped = 0
+    added = updated = returned = moved = errors = skipped = 0
     try:
         with connect() as con:
             known = {r["path"]: r for r in con.execute(
-                "SELECT path, mtime, size, error, missing, project_id FROM files")}
+                "SELECT id, path, mtime, size, error, missing, project_id, pinned, sha256 FROM files")}
             seen: set[str] = set()
+            fresh: list[tuple] = []  # not known yet: read once it is clear whether they were only moved
+
+            def read(abs_path: Path, rel_s: str, st: os.stat_result) -> bool:
+                try:
+                    _store_file(con, abs_path, Path(rel_s), st)
+                except (UnicodeEncodeError, OverflowError) as exc:
+                    # File name that is not valid UTF-8 (e.g. from an old Windows share) or a value
+                    # SQLite cannot hold: one such file must not stop all others from being read
+                    con.rollback()
+                    if rel_s not in _reported_unreadable:
+                        _reported_unreadable.add(rel_s)
+                        log.warning("Datei %r übersprungen: %s", rel_s, exc)
+                    return False
+                con.commit()
+                return True
+
             for root, dirs, files in os.walk(LIBRARY_DIR):
                 dirs[:] = [d for d in dirs if not d.startswith((".", "@"))]  # @eaDir etc. from the NAS
                 for fn in files:
                     if not is_library_file(fn):
                         continue
                     abs_path = Path(root) / fn
-                    rel = abs_path.relative_to(LIBRARY_DIR)
-                    rel_s = rel.as_posix()
+                    rel_s = abs_path.relative_to(LIBRARY_DIR).as_posix()
                     seen.add(rel_s)
                     try:
                         st = abs_path.stat()
                     except OSError:
                         continue
                     prev = known.get(rel_s)
-                    if prev and not force and prev["mtime"] == st.st_mtime and prev["size"] == st.st_size:
+                    if prev is None:
+                        fresh.append((abs_path, rel_s, st))
+                        continue
+                    if not force and prev["mtime"] == st.st_mtime and prev["size"] == st.st_size:
                         if not prev["missing"]:
                             continue
                         if prev["project_id"] is not None:  # back again unchanged, e.g. the share was offline
@@ -590,35 +748,44 @@ def scan(force: bool = False, wait: bool = False) -> dict:
                             con.commit()
                             returned += 1
                             continue
-                    try:
-                        _store_file(con, abs_path, rel, st)
-                    except (UnicodeEncodeError, OverflowError) as exc:
-                        # File name that is not valid UTF-8 (e.g. from an old Windows share) or a value
-                        # SQLite cannot hold: one such file must not stop all others from being read
-                        con.rollback()
+                    if read(abs_path, rel_s, st):
+                        updated += 1
+                    else:
                         skipped += 1
-                        if rel_s not in _reported_unreadable:
-                            _reported_unreadable.add(rel_s)
-                            log.warning("Datei %r übersprungen: %s", rel_s, exc)
-                        continue
+            gone = [r for path, r in known.items() if path not in seen]
+            con.executemany("UPDATE files SET missing = 1 WHERE id = ?", [(r["id"],) for r in gone if not r["missing"]])
+            con.commit()
+            if any(not r["missing"] for r in gone):
+                _fill_hashes(con)  # copies read in this very scan have none yet
+            pairs = _find_moved(con, gone, fresh)
+            con.commit()  # not while waiting for the lock: whoever holds it may be about to write
+            if pairs:
+                from . import print_history
+                with print_history._lock:  # a report from a printer must not bring back the old path
+                    _follow_moved(con, pairs)
                     con.commit()
-                    added += prev is None
-                    updated += prev is not None
-            for path in set(known) - seen:
-                con.execute("UPDATE files SET missing = 1 WHERE path = ?", (path,))
+            followed = {rel_s for _row, rel_s, _st in pairs}
+            moved = len(pairs)
+            for abs_path, rel_s, st in fresh:
+                if rel_s in followed and not force:
+                    continue  # same content: nothing to read again
+                if read(abs_path, rel_s, st):
+                    added += rel_s not in followed
+                else:
+                    skipped += 1
             _fill_hashes(con)
             # Clean up empty projects without data of their own. Projects whose files have vanished stay
             # (the pages do not show them): if the files come back, e.g. because the network share was
             # offline, the project still has its name and the files assigned by hand.
-            con.execute("""DELETE FROM projects WHERE id NOT IN (SELECT project_id FROM files WHERE project_id IS NOT NULL)
-                           AND notes = '' AND tags = '' AND source_url = '' AND status = '' AND cover_photo IS NULL""")
+            _drop_blank_project(con)
             errors = con.execute("SELECT COUNT(*) FROM files WHERE error IS NOT NULL AND missing = 0").fetchone()[0]
             errors += skipped
     finally:
         last_scan.update(finished=time.time(), added=added, updated=updated, errors=errors, running=False)
         _scan_lock.release()
-    if added or updated or returned:
-        log.info("Scan: %d neu, %d aktualisiert, %d wieder da, %d Fehler", added, updated, returned, errors)
+    if added or updated or returned or moved:
+        log.info("Scan: %d neu, %d aktualisiert, %d wieder da, %d umbenannt oder verschoben, %d Fehler",
+                 added, updated, returned, moved, errors)
         from . import print_history  # match prints without a file to new files right away (e.g. after an upload)
         try:
             print_history.link_pending()

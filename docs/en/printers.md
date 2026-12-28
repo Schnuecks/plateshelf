@@ -169,7 +169,8 @@ or the project page. They no longer count, and if such a print had set the proje
 
 Several prints at once: on the history page, select them with the checkboxes on the left; the
 checkbox in the table header selects all prints shown. “Remove from history” in the bar at the
-bottom removes the selection after a confirmation. The filters above the table show only the
+bottom removes the selection after a confirmation. If a print has a timelapse, its video is
+deleted for good along with it; the confirmation says so. The filters above the table show only the
 prints of one printer or with one status, e.g. all prints of a test printer or all cancelled
 ones. The page shows the newest 100 prints first; “Show more prints” loads the next ones.
 
@@ -199,15 +200,20 @@ PlateShelf** (or with `PRINT_SEND=true`), and on the printer switch on **LAN-onl
 verify failed” and PlateShelf shows that it refused. In this mode the printer is not connected to
 the Bambu cloud (no Bambu Handy remote access, no cloud or MakerWorld prints).
 
-1. Choose the printer (if there are several). PlateShelf shows whether it is connected and free.
+1. Choose the printer (if there are several). The one the file was sliced for is preselected, and
+   PlateShelf shows whether it is connected and free. If the file was sliced for a different model,
+   PlateShelf warns you and only starts the print after you confirm it; models that Bambu Studio
+   treats as interchangeable, such as the P1S and X1 Carbon, do not need this.
 2. Check the filaments: for each filament of the plate, PlateShelf suggests the AMS slot with the
-   same material and the closest colour. Plates with a single filament can also use the external
-   spool.
+   same material and the closest colour, and points out if no slot has a similar colour. Plates
+   with a single filament can also use the external spool.
 3. Options: level the bed first (on by default) and record a timelapse.
 4. Confirm that the bed is clear and the right build plate is in place, then **Start print**.
 
 PlateShelf uploads the file to the SD card over the same connection the import uses and starts the
-plate over MQTT. The print then appears in the history like any other.
+plate over MQTT. The print then appears in the history like any other, and the direct import does
+not fetch the file again. If another library file already has the same name on the SD card, the
+file gets a number added there, so it does not replace the other one.
 
 - Only possible while the printer is idle, and only for admins and users (not “Read only”).
 - Needs the print history (MQTT connection) to be on.

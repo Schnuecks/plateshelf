@@ -193,3 +193,13 @@ def test_invalid_file_name_does_not_stop_the_scan(lib):
     assert result["added"] == 1 and result["errors"] == 1
     with store.connect() as con:
         assert [r[0] for r in con.execute("SELECT path FROM files")] == ["sub/new.gcode"]
+
+
+def test_schema_13_adds_the_sent_column(lib):
+    with store.connect() as con:
+        con.execute("ALTER TABLE printer_files DROP COLUMN sent")
+        con.execute("INSERT INTO printer_files VALUES ('SER1', 'a.gcode.3mf', 1, 'Jan 18  2026', 'a.gcode.3mf', 'P2S', 1)")
+        con.execute("PRAGMA user_version = 12")
+    store.init_db()
+    with store.connect() as con:
+        assert con.execute("SELECT sent FROM printer_files").fetchone()[0] == 0

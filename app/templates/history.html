@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_job_note.html" import job_note with context %}
+{% from "_job_note.html" import job_note, delete_question with context %}
 {% from "_job_filament.html" import job_filament %}
 {% block title %}{{ _('Druckverlauf') }} – {{ APP_NAME }}{% endblock %}
 {% block back %}<a class="nav-back" href="/" data-back>{{ _('Alle Projekte') }}</a>{% endblock %}
@@ -69,7 +69,7 @@
     <tbody>
       {% for j in jobs %}
       <tr>
-        {% if editable %}<td class="job-select"><input type="checkbox" name="job" value="{{ j.id }}" form="history-bulk" data-bulk-item
+        {% if editable %}<td class="job-select"><input type="checkbox" name="job" value="{{ j.id }}" form="history-bulk" data-bulk-item{{ ' data-timelapse' if j.timelapse }}
             aria-label="{{ _('Druck vom {date} auswählen', date=j.started|datetime) }}"></td>{% endif %}
         <td class="nowrap job-start">{{ j.started|datetime }}</td>
         <td class="job-project">{% if j.project_id %}<a href="/p/{{ j.project_id }}">{{ j.project_name }}</a>{% else %}{{ (j.remote_name or '–').split('/')[-1] }}{% endif %}
@@ -79,7 +79,7 @@
         <td class="nowrap">{% set live_link = j.status == 'running' and j.local_path and live_view_on() %}<{{ 'a' if live_link else 'span' }} class="job-status job-{{ j.status }}{{ ' job-live-link' if live_link }}"{% if live_link %} href="/live/{{ j.id }}" title="{{ _('In der 3D-Vorschau zeigen, wo der Druck gerade ist') }}"{% endif %}{% if j.status == 'running' %} data-live-job="{{ j.id }}" data-label="{{ _(JOB_STATUSES[j.status]) }}"{% endif %}>{{ _(JOB_STATUSES[j.status]) }}{% if j.status == 'running' and j.progress is not none %} {{ j.progress|num(0) }} %{% endif %}</{{ 'a' if live_link else 'span' }}></td>
         <td class="job-note-cell">{{ job_note(j, request) }}</td>
         <td class="r job-actions-cell"><span class="job-actions">{% if j.timelapse %}<a class="job-timelapse" href="/history/{{ j.id }}/timelapse?next={{ current_url(request)|urlencode }}"><svg viewBox="0 0 24 24" aria-hidden="true"><polygon points="6 4 20 12 6 20 6 4"/></svg>{{ _('Zeitraffer') }}</a>{% endif %}{% if editable %}<a class="job-assign{{ ' is-needed' if j.no_file }}" href="/history/{{ j.id }}/assign?next={{ current_url(request)|urlencode }}">{{ _('Zuordnen') }}</a><form method="post" action="/history/{{ j.id }}/delete" class="job-delete"
-                  data-confirm="{{ _('Diesen Druck aus dem Verlauf entfernen? Er wird dann auch nicht mehr gezählt.') }}">
+                  data-confirm="{{ delete_question(j) }}">
               <input type="hidden" name="next" value="{{ current_url(request) }}">
               <button type="submit" class="icon-quiet" title="{{ _('Aus dem Verlauf entfernen') }}" aria-label="{{ _('Aus dem Verlauf entfernen') }}">×</button>
             </form>{% endif %}</span></td>
@@ -98,7 +98,8 @@
     <input type="hidden" name="next" value="{{ current_url(request) }}">
     <strong class="bulk-count" data-bulk-count></strong>
     <button type="submit" class="danger-quiet"
-            data-confirm="{{ _('{n} Drucke aus dem Verlauf entfernen? Sie werden dann auch nicht mehr gezählt.') }}">{{ _('Aus dem Verlauf entfernen') }}</button>
+            data-confirm="{{ _('{n} Drucke aus dem Verlauf entfernen? Sie werden dann auch nicht mehr gezählt.') }}"
+            data-confirm-timelapse="{{ _('{n} Drucke aus dem Verlauf entfernen? Sie werden dann auch nicht mehr gezählt. Die Zeitraffer dazu werden endgültig gelöscht.') }}">{{ _('Aus dem Verlauf entfernen') }}</button>
     <button type="button" class="quiet" data-bulk-clear>{{ _('Auswahl aufheben') }}</button>
   </form>
   {% endif %}

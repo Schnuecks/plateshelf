@@ -30,6 +30,18 @@ IDLE_STATES = ("IDLE", "FINISH", "FAILED")
 # Serial number prefixes of models that address the SD card as file:///sdcard/ (X1, P1, A1);
 # newer models (P2S, H2D, H2S, H2C …) use ftp:///
 LEGACY_SERIAL_PREFIXES = ("00M", "00W", "03W", "01S", "01P", "030", "039")
+# Model by serial number prefix and the models Bambu Studio treats as interchangeable, from "sn_prefix"
+# and "compatible_machine" in its resources/printers/*.json
+MODEL_PREFIX = "Bambu Lab "
+SERIAL_MODELS = {
+    "00M": "X1 Carbon", "00W": "X1", "03W": "X1E", "01S": "P1P", "01P": "P1S", "22E": "P2S", "331": "P3C",
+    "030": "A1 mini", "039": "A1", "26A": "A2L", "20P": "X2D", "093": "H2S", "094": "H2D", "239": "H2D Pro",
+    "31B": "H2C", "32X": "H3C",
+}
+COMPATIBLE_MODELS = (
+    {"X1 Carbon", "X1", "X1E", "P1P", "P1S"},
+    {"H2D", "H2D Pro", "H2C"},  # the first H2C units carry the serial number prefix of the H2D
+)
 EXTERNAL = -1          # mapping value for the external spool
 TRAYS_PER_UNIT = 4
 HT_UNIT_BASE = 128     # AMS HT units report ids 128-135 and use flat slots 16-23
@@ -144,29 +156,68 @@ COLOR_WARN = 80  # from this distance the page points out that the colour differ
 
 def suggest(filaments: list[dict], loaded: list[dict]) -> dict[int, int | None]:
     """Proposed tray per filament slot: same type and the closest colour; None if no tray has
-    that type. Each tray is proposed once as long as there are enough."""
-    out: dict[int, int | None] = {}
+    that type.
+
+    The closest pairs are matched first, so a filament never loses the tray with its own colour to
+    another one. Each tray is proposed once as long as there are enough; only if the colour of a
+    filament is in no free tray but in a taken one, both share that tray."""
+    out: dict[int, int | None] = {f["slot"]: None for f in filaments}
+    pairs = sorted((color_distance(f.get("color", ""), t["color"]), -(f.get("used_g") or 0), f["slot"], t["slot"])
+                   for f in filaments for t in loaded if t["type"].upper() == (f.get("type") or "").upper())
     taken: set[int] = set()
-    for fil in sorted(filaments, key=lambda f: -(f.get("used_g") or 0)):  # most used filament first
-        kind = (fil.get("type") or "").upper()
-        same = [t for t in loaded if t["type"].upper() == kind]
-        if not same:
-            out[fil["slot"]] = None
-            continue
-        target = _rgb(_color(fil.get("color", "")))
-        free = [t for t in same if t["slot"] not in taken] or same
-        best = min(free, key=lambda t: sum((a - b) ** 2 for a, b in zip(_rgb(t["color"]), target, strict=True)))
-        out[fil["slot"]] = best["slot"]
-        taken.add(best["slot"])
+    for _distance, _used, slot, tray in pairs:
+        if out[slot] is None and tray not in taken:
+            out[slot] = tray
+            taken.add(tray)
+    for slot in out:
+        options = [(distance, tray) for distance, _used, s, tray in pairs if s == slot]  # closest first
+        if options and (out[slot] is None or (options[0][0] <= COLOR_WARN
+                                              < next(d for d, tray in options if tray == out[slot]))):
+            out[slot] = options[0][1]
     return out
 
 
-def remote_name(local_path: str) -> str:
-    """File name on the SD card: the library file name, reduced to safe characters."""
+def model(printer_id: str) -> str | None:
+    """Printer model from the serial number, e.g. "Bambu Lab P1S"; None if the prefix is unknown."""
+    name = SERIAL_MODELS.get(printer_id[:3].upper())
+    return MODEL_PREFIX + name if name else None
+
+
+def model_match(printer_id: str, sliced_for: str | None) -> str | None:
+    """Does a file sliced for this printer model fit the printer? "same", "similar" (interchangeable
+    according to Bambu Studio), "other", or None if one of the two is unknown."""
+    own = (model(printer_id) or "").removeprefix(MODEL_PREFIX)
+    wanted = (sliced_for or "").strip().removeprefix(MODEL_PREFIX)
+    if not own or " " not in (sliced_for or "").strip():  # files without settings only have a code like "O1C"
+        return None
+    if own.lower() == wanted.lower():
+        return "same"
+    return "similar" if any({own, wanted} <= group for group in COMPATIBLE_MODELS) else "other"
+
+
+def best_printer(candidates: list[dict], sliced_for: str | None) -> dict | None:
+    """Printer to preselect: the one the file was sliced for, otherwise the closest model."""
+    order = ["same", "similar", None, "other"]
+    return min(candidates, key=lambda p: order.index(model_match(p["id"], sliced_for)), default=None)
+
+
+def remote_name(local_path: str, fid: int | None = None) -> str:
+    """File name on the SD card: the library file name, reduced to safe characters.
+
+    With fid the name is unique to this file, for names that are already taken on the printer or
+    have no safe characters at all (e.g. Chinese or Cyrillic ones)."""
     name = Path(local_path).name
     stem = name[:-len(".gcode.3mf")] if name.lower().endswith(".gcode.3mf") else Path(name).stem
-    stem = re.sub(r"[^A-Za-z0-9._-]+", "_", stem).strip("._") or "plateshelf"
-    return f"{stem[:80]}.gcode.3mf"
+    stem = re.sub(r"[^A-Za-z0-9._-]+", "_", stem).strip("._")[:80] or "plateshelf"
+    return f"{stem}.gcode.3mf" if fid is None else f"{stem}_{fid}.gcode.3mf"
+
+
+def _free_remote_name(printer_id: str, file_row: dict) -> str:
+    """Name under which the file goes to the printer without replacing another library file there."""
+    name = remote_name(file_row["path"])
+    if name == remote_name("") or printer_import.belongs_to_other(printer_id, name, file_row["path"]):
+        name = remote_name(file_row["path"], file_row["id"])
+    return name
 
 
 def command(printer_id: str, name: str, plate: int, mapping: dict[int, int], *, bed_leveling: bool = True,
@@ -228,7 +279,8 @@ def _check_reply(printer: dict, replies: dict, seq: str) -> None:
 def plate_info(fid: int, plate: int) -> tuple[dict, dict] | None:
     """(file row, plate row with filaments) of a sliced plate in a .gcode.3mf, or None."""
     with store.connect() as con:
-        f = con.execute("SELECT id, path, project_id FROM files WHERE id = ? AND missing = 0", (fid,)).fetchone()
+        f = con.execute("SELECT id, path, project_id, printer, nozzle FROM files WHERE id = ? AND missing = 0",
+                        (fid,)).fetchone()
         p = con.execute("SELECT idx, name, prediction_s, weight_g, filaments_json FROM plates "
                         "WHERE file_id = ? AND idx = ? AND sliced = 1", (fid, plate)).fetchone()
     if not f or not p or not f["path"].lower().endswith(".gcode.3mf"):
@@ -239,15 +291,18 @@ def plate_info(fid: int, plate: int) -> tuple[dict, dict] | None:
 
 
 def send(printer: dict, fid: int, plate: int, mapping: dict[int, int], *, bed_leveling: bool = True,
-         timelapse: bool = False, connect=None) -> str:
+         timelapse: bool = False, other_model: bool = False, connect=None) -> str:
     """Uploads the file and starts the plate. Returns the file name on the printer.
 
-    Raises UserError with a message for the user if the printer is busy, unreachable or the
-    mapping is incomplete."""
+    Raises UserError with a message for the user if the printer is busy, unreachable, the mapping is
+    incomplete or the file was sliced for another model and other_model does not confirm that."""
     info = plate_info(fid, plate)
     if info is None:
         raise UserError("Diese Platte ist nicht gesliced oder die Datei fehlt.")
     file_row, plate_row = info
+    if not other_model and model_match(printer["id"], file_row["printer"]) == "other":
+        raise UserError("Diese Platte ist für {model} gesliced. Bitte bestätige, dass du sie trotzdem auf {name} "
+                        "drucken willst.", model=file_row["printer"], name=printer["name"])
     used = {f["slot"] for f in plate_row["filaments"]}
     if used - set(mapping):
         raise UserError("Jedem Filament muss ein Fach zugeordnet sein.")
@@ -267,13 +322,19 @@ def send(printer: dict, fid: int, plate: int, mapping: dict[int, int], *, bed_le
         path = (store.LIBRARY_DIR / file_row["path"]).resolve()
         if not path.is_relative_to(store.LIBRARY_DIR.resolve()) or not path.exists():
             raise UserError("Diese Platte ist nicht gesliced oder die Datei fehlt.")
-        name = remote_name(file_row["path"])
+        name = _free_remote_name(printer["id"], file_row)
         ftp = None
+        undo = None
         try:
             ftp = (connect or printer_import._connect)(printer)
+            # Before the upload, so an import running at the same time does not fetch the file back, and
+            # the print is matched to it as soon as the printer reports the start
+            undo = printer_import.remember_sent(printer, name, path.stat().st_size, file_row["path"])
             with path.open("rb") as fh:
                 ftp.storbinary(f"STOR /{name}", fh, blocksize=256 * 1024)
         except Exception as exc:  # noqa: BLE001
+            if undo is not None:
+                undo()
             log.warning("%s: Upload von %s fehlgeschlagen: %s", printer["name"], name, exc)
             raise UserError("Die Datei ließ sich nicht auf den Drucker laden.") from exc
         finally:
